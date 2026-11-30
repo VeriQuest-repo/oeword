@@ -4,13 +4,15 @@ import { api } from "../api";
 import type { MenuKey } from "../lib/permissions";
 import type { SessionResponse } from "../lib/session";
 import BooksPage from "./books/BooksPage";
+import LessonCard from "./home/LessonCard";
+import SettingsPage from "./settings/SettingsPage";
 import StudyPage from "./study/StudyPage";
 import ReviewHomeCard from "./test/ReviewHomeCard";
 import TestPage from "./test/TestPage";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
-// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10) 외의 메뉴 화면은 다음 이슈에서 만듭니다.
+// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
 export default function MainPage({
   session,
   onChange,
@@ -64,14 +66,17 @@ export default function MainPage({
           <section>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">안녕하세요, {session.member.name}님</h1>
             <p className="mt-2 text-base text-slate-500">{session.family.name}</p>
-            {session.member.role === "student" && (
-              <div className="mt-6">
+            <div className="mt-6 space-y-4">
+              <LessonCard
+                member={session.member}
+                students={session.members.filter((m) => m.role === "student")}
+                canManage={session.canManage}
+                onOpenSettings={() => setCurrent("settings")}
+              />
+              {session.member.role === "student" && (
                 <ReviewHomeCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
-              </div>
-            )}
-            <p className="mt-6 rounded-2xl bg-white p-5 text-base text-slate-600 ring-1 ring-slate-200">
-              오늘 할 일과 다음 학원 범위는 곧 여기에 보여요.
-            </p>
+              )}
+            </div>
           </section>
         ) : item?.key === "study" ? (
           <StudyPage member={session.member} members={session.members} />
@@ -79,6 +84,8 @@ export default function MainPage({
           <TestPage member={session.member} members={session.members} />
         ) : item?.key === "books" && session.canManage ? (
           <BooksPage />
+        ) : item?.key === "settings" && session.canManage ? (
+          <SettingsPage members={session.members} />
         ) : (
           <section>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{item?.label}</h1>

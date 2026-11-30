@@ -2,6 +2,7 @@
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
 import type { SessionResponse, SetupInput } from "./lib/session";
 import type { ReviewWords } from "./lib/review";
+import type { Schedule, ScheduleView } from "./lib/schedule";
 import type { CompletionInput, StudyRecords } from "./lib/study";
 import type { TestDetail, TestSubmitInput, TestSummary } from "./lib/test";
 import type { DayWords, WordInput, WordView } from "./lib/words";
@@ -82,6 +83,18 @@ export const api = {
   test: (testId: number) => request<TestDetail>(`/api/tests/${testId}`, "GET"),
   // 다시 볼 단어 (#12)
   reviewWords: (studentId: number) => request<ReviewWords>(`/api/review-words?studentId=${studentId}`, "GET"),
+
+  // 학원 일정 (#13)
+  schedules: () => request<{ schedules: ScheduleView[] }>("/api/schedules", "GET"),
+  saveSchedule: (studentId: number, schedule: Schedule) =>
+    request<{ schedule: ScheduleView }>(`/api/students/${studentId}/schedule`, "PUT", {
+      bookId: schedule.bookId,
+      weekdays: schedule.weekdays,
+      startDate: schedule.startDate,
+      startDayNumber: schedule.startDayNumber,
+      daysPerTest: schedule.daysPerTest,
+    }),
+  deleteSchedule: (studentId: number) => request<{ ok: true }>(`/api/students/${studentId}/schedule`, "DELETE"),
 };
 
 /** 오류를 화면에 보여 줄 문구로 바꿉니다. */
