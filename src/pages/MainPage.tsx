@@ -9,6 +9,7 @@ import TodayTestCard from "./home/TodayTestCard";
 import MakeTestPage from "./make/MakeTestPage";
 import PaperCheckCard from "./home/PaperCheckCard";
 import PaperCheckPage from "./paper/PaperCheckPage";
+import RecordsPage from "./records/RecordsPage";
 import PrintSheet from "./print/PrintSheet";
 import SettingsPage from "./settings/SettingsPage";
 import StudyPage from "./study/StudyPage";
@@ -17,7 +18,7 @@ import TestPage from "./test/TestPage";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
-// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13)·시험 만들기(#14)·시험지 출력(#15)·종이 시험 체크(#16). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
+// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13)·시험 만들기(#14)·시험지 출력(#15)·종이 시험 체크(#16)·공부 기록(#17).
 export default function MainPage({
   session,
   onChange,
@@ -135,6 +136,12 @@ export default function MainPage({
             members={session.members}
             openTestId={paperTestId}
             onOpened={() => setPaperTestId(null)}
+          />
+        ) : item?.key === "records" ? (
+          <RecordsPage
+            member={session.member}
+            members={session.members}
+            onEditPaper={session.canManage ? (testId) => checkPaper(testId) : undefined}
           />
         ) : item?.key === "settings" && session.canManage ? (
           <SettingsPage members={session.members} />

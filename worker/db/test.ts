@@ -291,6 +291,71 @@ export async function listTests(db: D1Database, familyId: number, studentId: num
   return results;
 }
 
+/** 한 학생의 채점이 끝난 시험 중 created_at 이 [from, to) 인 것 (공부 기록 #17, 최근 것부터) */
+export async function listTestsBetween(
+  db: D1Database,
+  familyId: number,
+  studentId: number,
+  from: string,
+  to: string,
+): Promise<TestRow[]> {
+  const { results } = await db
+    .prepare(
+      `${TEST_WITH_COUNTS}
+       WHERE m.family_id = ? AND t.student_id = ? AND t.finished_at IS NOT NULL AND t.created_at >= ? AND t.created_at < ?
+       ORDER BY t.created_at DESC, t.id DESC LIMIT 100`,
+    )
+    .bind(familyId, studentId, from, to)
+    .all<TestRow>();
+  return results;
+}
+
+/** 시험들의 틀린 문항 단어 (공부 기록 #17). 시험 id 는 99개까지 */
+export async function listWrongWords(
+  db: D1Database,
+  testIds: number[],
+): Promise<{ test_id: number; position: number; text: string }[]> {
+  if (testIds.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT i.test_id, i.position, w.text FROM test_item i JOIN word w ON w.id = i.word_id
+       WHERE i.is_correct = 0 AND i.test_id IN (${testIds.map(() => "?").join(", ")})
+       ORDER BY i.test_id, i.position`,
+    )
+    .bind(...testIds)
+    .all<{ test_id: number; position: number; text: string }>();
+  return results;
+}
+
+/** 한 학생의 틀린 적 있는 단어와 품사별 뜻 (보관하지 않은 단어장만, 공부 기록 #17). 뜻은 "품사\x1f뜻" 을 \x1e 로 이은 글자 */
+export async function listWrongWordStats(
+  db: D1Database,
+  familyId: number,
+  studentId: number,
+): Promise<
+  { text: string; meanings: string | null; wrong_count: number; correct_count: number; last_correct: number | null; last_seen_at: string }[]
+> {
+  const { results } = await db
+    .prepare(
+      `SELECT w.text, ws.wrong_count, ws.correct_count, ws.last_correct, ws.last_seen_at,
+         (SELECT group_concat(pos || char(31) || text, char(30)) FROM (SELECT pos, text FROM meaning WHERE word_id = w.id ORDER BY sort_order)) AS meanings
+       FROM word_stat ws
+       JOIN word w ON w.id = ws.word_id JOIN day d ON d.id = w.day_id JOIN book b ON b.id = d.book_id
+       WHERE ws.student_id = ? AND b.family_id = ? AND b.archived_at IS NULL AND ws.wrong_count > 0 AND ws.last_seen_at IS NOT NULL
+       ORDER BY ws.wrong_count DESC, ws.last_seen_at DESC LIMIT 100`,
+    )
+    .bind(studentId, familyId)
+    .all<{
+      text: string;
+      meanings: string | null;
+      wrong_count: number;
+      correct_count: number;
+      last_correct: number | null;
+      last_seen_at: string;
+    }>();
+  return results;
+}
+
 /** 한 학생의 아직 안 본(채점 전) 시험 목록 (최근 것부터). medium 을 주면 그 종류만. */
 export async function listPendingTests(
   db: D1Database,
