@@ -4,6 +4,12 @@
 //   GET  /api/tests?studentId=   지난 시험 목록 (최근 것부터)
 //   GET  /api/tests/:testId      시험 한 개의 결과 (내 답과 단어장 뜻)
 //   GET  /api/review-words?studentId=  다시 볼 단어 (#12): 틀린 단어 + 오래 안 본 단어
+//   시험 만들기 (#14)
+//   POST   /api/students/:studentId/tests  범위·스마트 출제(30·40·50)/전체·형식·화면/종이로 시험을 만듭니다 (관리 권한)
+//   GET    /api/tests?studentId=&pending=1  아직 안 본 시험 (pending=screen|paper 면 그 종류만)
+//   GET    /api/tests/:testId/sheet        시험지: 문제 번호 순서의 문항 (화면 시험 풀기, 시험지 출력)
+//   DELETE /api/tests/:testId              아직 안 본 시험 지우기 (관리 권한)
+//   POST   /api/tests 에 testId 를 넣으면 만들어 둔 화면 시험의 답으로 채점·저장합니다 (그 학생 본인만).
 //   학생은 자기 시험만, 보호자(또는 관리 권한)는 가족의 아이 시험을 봅니다.
 import { buildDeck, type StudyCard } from "../../src/lib/study";
 import {
@@ -17,12 +23,28 @@ import {
   type ItemDirection,
   type TestDetail,
   type TestItemResult,
+  type TestQuestion,
+  type TestSheet,
   type TestSummary,
 } from "../../src/lib/test";
 import { type DayWords, wordKey } from "../../src/lib/words";
 import { listWordsInDays } from "../db/book";
 import { getMember, getSettings } from "../db/family";
-import { createTest, getTest, listTestDays, listTestItems, listTests, listWordStats, type TestRow } from "../db/test";
+import {
+  createPendingTest,
+  createTest,
+  deletePendingTest,
+  finishTest,
+  getTest,
+  listPendingTests,
+  listTestDays,
+  listTestItems,
+  listTests,
+  listWordStats,
+  type TestRow,
+} from "../db/test";
+import { checkMakeTestInput, type MadeTest, pickSmart, statsByKey } from "../../src/lib/smart";
+import { assignDirections, shuffle } from "../../src/lib/study";
 import { pickReviewWords, type ReviewCard, type ReviewWords } from "../../src/lib/review";
 import { dispatch, fail, json, readJson, requireActor, type Route } from "./http";
 import { wordView } from "./words";
@@ -31,6 +53,8 @@ import { wordView } from "./words";
 export interface TestScope {
   dayIds: number[];
   dayLabels: string[];
+  /** 범위 카드 (같은 철자는 하나, Day 번호 → 단어 순서) */
+  cards: StudyCard[];
   cardOf: (wordId: number) => StudyCard | undefined;
 }
 
@@ -51,6 +75,7 @@ export async function loadScope(db: D1Database, familyId: number, dayIds: number
   return {
     dayIds: sorted.map((d) => d.day.id),
     dayLabels: dayLabels(sorted.map((d) => d.day)),
+    cards: deck,
     cardOf: (wordId) => {
       const key = keyOf.get(wordId);
       return key === undefined ? undefined : byKey.get(key);
@@ -90,7 +115,16 @@ export const TEST_ROUTES: Route[] = [
         const studentId = raw === null ? actor.member.id : Number(raw);
         const denied = await checkStudent(db, actor, studentId);
         if (denied) return denied;
-        const rows = await listTests(db, actor.familyId, studentId);
+        const pending = new URL(request.url).searchParams.get("pending");
+        const rows =
+          pending === null
+            ? await listTests(db, actor.familyId, studentId)
+            : await listPendingTests(
+                db,
+                actor.familyId,
+                studentId,
+                pending === "screen" || pending === "paper" ? pending : undefined,
+              );
         const days = await listTestDays(
           db,
           rows.map((r) => r.id),
@@ -112,7 +146,20 @@ export const TEST_ROUTES: Route[] = [
         if (!input.ok) return fail(400, "invalid_input", input.message);
         const { value } = input;
 
-        const scope = await loadScope(db, actor.familyId, value.dayIds);
+        // 보호자가 만들어 보낸 시험이면: 그 학생 본인이 아직 안 본 화면 시험이어야 하고, 범위·문항은 저장된 것을 따릅니다.
+        const assigned = value.testId === undefined ? null : await getTest(db, actor.familyId, value.testId);
+        if (value.testId !== undefined) {
+          if (!assigned) return fail(404, "test_not_found", "시험을 찾지 못했어요.");
+          if (assigned.student_id !== actor.member.id) return fail(403, "no_permission", "다른 사람의 시험이에요.");
+          if (assigned.finished_at !== null) return fail(409, "test_finished", "이미 채점한 시험이에요.");
+          if (assigned.medium !== "screen") return fail(409, "paper_test", "종이 시험은 화면에서 풀 수 없어요.");
+          const stored = new Set((await listTestItems(db, assigned.id)).map((it) => it.word_id));
+          if (stored.size !== value.items.length || !value.items.every((it) => stored.has(it.wordId))) {
+            return fail(409, "word_changed", "시험 문제가 바뀌었어요. 시험을 다시 열어 주세요.");
+          }
+        }
+        const dayIds = assigned ? (await listTestDays(db, [assigned.id])).map((d) => d.day_id) : value.dayIds;
+        const scope = await loadScope(db, actor.familyId, dayIds);
         if (!scope) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
         const items: TestItemResult[] = [];
         for (const [i, item] of value.items.entries()) {
@@ -125,32 +172,43 @@ export const TEST_ROUTES: Route[] = [
 
         const finishedAt = isoSeconds(now);
         const student = actor.member.role === "student";
-        const saved = student
-          ? await createTest(db, {
-              studentId: actor.member.id,
-              mode: value.mode,
-              direction: value.direction,
-              firstLetterHint: value.firstLetterHint,
-              createdBy: actor.member.id,
-              createdAt: value.startedAt,
-              finishedAt,
-              dayIds: scope.dayIds,
-              items: items.map((it) => ({
-                wordId: it.wordId,
-                direction: it.direction,
-                answer: encodeAnswer(it.direction, it.answer),
-                isCorrect: it.correct,
-              })),
-            })
-          : null;
+        const newItems = items.map((it) => ({
+          wordId: it.wordId,
+          direction: it.direction,
+          answer: encodeAnswer(it.direction, it.answer),
+          isCorrect: it.correct,
+        }));
+        let saved: { id: number; testNumber: number } | null = null;
+        if (assigned) {
+          await finishTest(db, {
+            testId: assigned.id,
+            studentId: actor.member.id,
+            startedAt: value.startedAt,
+            finishedAt,
+            items: newItems,
+          });
+          saved = { id: assigned.id, testNumber: assigned.test_number };
+        } else if (student) {
+          saved = await createTest(db, {
+            studentId: actor.member.id,
+            mode: value.mode,
+            direction: value.direction,
+            firstLetterHint: value.firstLetterHint,
+            createdBy: actor.member.id,
+            createdAt: value.startedAt,
+            finishedAt,
+            dayIds: scope.dayIds,
+            items: newItems,
+          });
+        }
 
         const body: TestDetail = {
           id: saved?.id ?? null,
           testNumber: saved?.testNumber ?? null,
-          studentId: student ? actor.member.id : null,
-          mode: value.mode,
-          direction: value.direction,
-          firstLetterHint: value.firstLetterHint,
+          studentId: saved ? actor.member.id : null,
+          mode: assigned?.mode ?? value.mode,
+          direction: assigned?.direction ?? value.direction,
+          firstLetterHint: assigned ? assigned.first_letter_hint === 1 : value.firstLetterHint,
           createdAt: value.startedAt,
           finishedAt,
           dayIds: scope.dayIds,
@@ -209,6 +267,106 @@ export const TEST_ROUTES: Route[] = [
           items,
         };
         return json(body);
+      },
+      async DELETE(request, db, now, { testId }) {
+        const actor = await requireActor(request, db, now, { manage: true });
+        if (actor instanceof Response) return actor;
+        const test = await getTest(db, actor.familyId, testId!);
+        if (!test) return fail(404, "test_not_found", "시험을 찾지 못했어요.");
+        if (test.finished_at !== null || (await deletePendingTest(db, test.id)) === 0) {
+          return fail(409, "test_finished", "이미 채점한 시험은 지울 수 없어요.");
+        }
+        return json({ ok: true });
+      },
+    },
+  },
+  {
+    pattern: "/api/tests/:testId/sheet",
+    methods: {
+      async GET(request, db, now, { testId }) {
+        const actor = await requireActor(request, db, now);
+        if (actor instanceof Response) return actor;
+        const test = await getTest(db, actor.familyId, testId!);
+        if (!test) return fail(404, "test_not_found", "시험을 찾지 못했어요.");
+        const denied = await checkStudent(db, actor, test.student_id);
+        if (denied) return denied;
+        const scope = await loadScope(
+          db,
+          actor.familyId,
+          (await listTestDays(db, [test.id])).map((d) => d.day_id),
+        );
+        if (!scope) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
+        const questions: TestQuestion[] = [];
+        for (const row of await listTestItems(db, test.id)) {
+          const card = scope.cardOf(row.word_id);
+          if (card) questions.push({ ...card, wordId: row.word_id, direction: row.direction });
+        }
+        if (questions.length === 0) return fail(409, "word_changed", "시험 범위의 단어가 바뀌어 문제가 없어요.");
+        const body: TestSheet = {
+          id: test.id,
+          testNumber: test.test_number,
+          studentId: test.student_id,
+          mode: test.mode,
+          direction: test.direction,
+          medium: test.medium,
+          firstLetterHint: test.first_letter_hint === 1,
+          createdAt: test.created_at,
+          finishedAt: test.finished_at,
+          dayIds: scope.dayIds,
+          dayLabels: scope.dayLabels,
+          questions,
+        };
+        return json(body);
+      },
+    },
+  },
+  {
+    pattern: "/api/students/:studentId/tests",
+    methods: {
+      async POST(request, db, now, { studentId }) {
+        const actor = await requireActor(request, db, now, { manage: true });
+        if (actor instanceof Response) return actor;
+        const student = await getMember(db, actor.familyId, studentId!);
+        if (!student || student.role !== "student") return fail(404, "student_not_found", "학생을 찾지 못했어요.");
+        const input = checkMakeTestInput(await readJson(request));
+        if (!input.ok) return fail(400, "invalid_input", input.message);
+        const { value } = input;
+        const scope = await loadScope(db, actor.familyId, value.dayIds);
+        if (!scope) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
+        if (scope.cards.length === 0) return fail(400, "no_words", "고른 Day에 단어가 없어요.");
+
+        let cards = scope.cards;
+        let counts: MadeTest["counts"] = null;
+        if (value.mode === "smart") {
+          const rows = await listWordStats(db, actor.familyId, student.id);
+          const stats = statsByKey(
+            rows.map((r) => ({
+              key: wordKey(r.text),
+              lastCorrect: r.last_correct === 1,
+              lastSeenAt: r.last_seen_at!,
+              wrongCount: r.wrong_count,
+            })),
+          );
+          const picked = pickSmart(scope.cards, stats, value.count);
+          cards = picked.cards;
+          counts = picked.counts;
+        } else {
+          cards = shuffle(cards);
+        }
+        const items = assignDirections(cards, value.direction).map((c) => ({ wordId: c.wordId, direction: c.direction }));
+        const made = await createPendingTest(db, {
+          studentId: student.id,
+          mode: value.mode,
+          direction: value.direction,
+          medium: value.medium,
+          firstLetterHint: value.firstLetterHint,
+          createdBy: actor.member.id,
+          createdAt: isoSeconds(now),
+          dayIds: scope.dayIds,
+          items,
+        });
+        const body: MadeTest = { id: made.id, testNumber: made.testNumber, total: items.length, counts };
+        return json(body, { status: 201 });
       },
     },
   },

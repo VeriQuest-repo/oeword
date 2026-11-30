@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
-import { ConfirmButton, ErrorText, inputClass, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
+import { ChoiceButton, ConfirmButton, ErrorText, inputClass, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import type { BookSummary } from "../../lib/books";
 import {
   type LessonView,
@@ -12,9 +12,10 @@ import {
   weekdaysLabel,
 } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
+import { QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
 import ScheduleEditor from "./ScheduleEditor";
 
-// 설정 메뉴 (관리 권한). 지금은 학생별 학원 일정 (#13). 문제 수·관리 방식은 다음 이슈에서 더합니다.
+// 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14). 관리 방식은 다음 이슈(#18)에서 더합니다.
 export default function SettingsPage({ members }: { members: MemberSummary[] }) {
   const students = members.filter((m) => m.role === "student");
   const [schedules, setSchedules] = useState<ScheduleView[] | null>(null);
@@ -64,7 +65,54 @@ export default function SettingsPage({ members }: { members: MemberSummary[] }) 
           ))
         )}
       </section>
+      <QuestionCountSetting />
     </div>
+  );
+}
+
+/** 스마트 출제 기본 문제 수 (30·40·50). 시험 만들기에서 처음 골라 두는 값이고, 다시 볼 단어 수에도 씁니다. */
+function QuestionCountSetting() {
+  const [count, setCount] = useState<QuestionCount | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .settings()
+      .then((s) => setCount(s.questionCount))
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  async function choose(n: QuestionCount) {
+    const before = count;
+    setCount(n);
+    setError(null);
+    try {
+      setCount((await api.updateSettings({ questionCount: n })).questionCount);
+    } catch (e) {
+      setCount(before);
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">기본 문제 수</h2>
+        <p className="mt-1 text-base text-slate-500">
+          시험 만들기의 스마트 출제에서 처음 골라 두는 문제 수예요. 다시 볼 단어도 이만큼 모아요.
+        </p>
+      </div>
+      <Panel>
+        <ErrorText message={error} />
+        <div className="flex flex-wrap gap-2">
+          {QUESTION_COUNTS.map((n) => (
+            <ChoiceButton key={n} selected={count === n} disabled={count === null} onClick={() => choose(n)}>
+              {n}문제
+            </ChoiceButton>
+          ))}
+        </div>
+      </Panel>
+    </section>
   );
 }
 

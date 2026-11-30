@@ -37,7 +37,9 @@ export interface TestQuestion extends StudyCard {
 
 /** POST /api/tests 요청: 다 푼 시험을 한꺼번에 보내 채점합니다. */
 export interface TestSubmitInput {
-  mode: "full" | "review";
+  /** 보호자가 만들어 보낸 시험(#14)을 풀었으면 그 시험 id. 없으면 학생이 직접 고른 시험입니다. */
+  testId?: number;
+  mode: TestMode;
   direction: TestDirection;
   firstLetterHint: boolean;
   dayIds: number[];
@@ -76,6 +78,22 @@ export interface TestDetail {
   correctCount: number;
   total: number;
   items: TestItemResult[];
+}
+
+/** 시험지 (GET /api/tests/:id/sheet): 문제 번호 순서의 문항. 화면 시험 풀기와 시험지 출력(#15)에 씁니다. */
+export interface TestSheet {
+  id: number;
+  testNumber: number;
+  studentId: number;
+  mode: TestMode;
+  direction: TestDirection;
+  medium: "screen" | "paper";
+  firstLetterHint: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+  dayIds: number[];
+  dayLabels: string[];
+  questions: TestQuestion[];
 }
 
 /** 시험 목록의 한 줄 (GET /api/tests 응답) */
@@ -176,8 +194,14 @@ function checkAnswer(direction: ItemDirection, raw: unknown): ItemAnswer | null 
 /** POST /api/tests 요청을 검사합니다. startedAt 이 이상하면(미래·하루 넘게 전) 지금 시각으로 바꿉니다. */
 export function checkSubmitInput(body: unknown, now: Date): Checked<TestSubmitInput> {
   if (typeof body !== "object" || body === null) return { ok: false, message: "시험 답을 읽지 못했어요." };
-  const { mode, direction, firstLetterHint, dayIds, startedAt, items } = body as Record<string, unknown>;
-  if (mode !== "full" && mode !== "review") return { ok: false, message: "시험 방식을 알 수 없어요." };
+  const { testId, mode, direction, firstLetterHint, dayIds, startedAt, items } = body as Record<string, unknown>;
+  if (testId !== undefined && (!Number.isSafeInteger(testId) || (testId as number) < 1)) {
+    return { ok: false, message: "시험을 알 수 없어요." };
+  }
+  // 스마트 출제는 보호자가 만든 시험(testId)에서만 나옵니다.
+  if (mode !== "full" && mode !== "review" && !(mode === "smart" && testId !== undefined)) {
+    return { ok: false, message: "시험 방식을 알 수 없어요." };
+  }
   if (typeof direction !== "string" || !DIRECTIONS.includes(direction)) {
     return { ok: false, message: "시험 형식을 알 수 없어요." };
   }
@@ -214,6 +238,7 @@ export function checkSubmitInput(body: unknown, now: Date): Checked<TestSubmitIn
   return {
     ok: true,
     value: {
+      ...(testId === undefined ? {} : { testId: testId as number }),
       mode,
       direction: direction as TestDirection,
       firstLetterHint: firstLetterHint === true,

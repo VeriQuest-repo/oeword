@@ -1,9 +1,13 @@
 // 보던 시험을 기기에 잠시 남겨 두기 (#10). 앱을 닫거나 다른 메뉴로 가도 같은 기기에서 이어서 볼 수 있습니다.
 // 채점이 끝나면 지웁니다. 서버에는 다 푼 시험만 저장합니다.
-import type { ItemAnswer, TestDirection, TestQuestion } from "../../lib/test";
+import type { ItemAnswer, TestDirection, TestMode, TestQuestion } from "../../lib/test";
 
 export interface TestPlan {
-  mode: "full" | "review";
+  /** 보호자가 만들어 보낸 시험(#14)이면 그 시험 id */
+  testId?: number;
+  /** 시험지에 찍힌 시험 번호 (만들어 보낸 시험만) */
+  testNumber?: number;
+  mode: TestMode;
   direction: TestDirection;
   firstLetterHint: boolean;
   dayIds: number[];
