@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { checkMakeTestInput, type KeyStat, pickSmart, statsByKey } from "./smart";
+import type { StudyCard } from "./study";
+
+// oxlint-disable-next-line unicorn/no-array-sort -- 비교용 복사본 정렬
+const sorted = (list: string[]) => [...list].sort();
+const card = (key: string): StudyCard => ({ key, wordId: key.length, text: key, senses: [], days: ["Day 1"] });
+const cards = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => card(`${prefix}${i}`));
+const stat = (lastCorrect: boolean, lastSeenAt: string, wrongCount = lastCorrect ? 0 : 1): KeyStat => ({
+  lastCorrect,
+  lastSeenAt,
+  wrongCount,
+});
+
+describe("스마트 출제", () => {
+  it("틀린 단어는 모두, 남은 자리는 처음 보는 단어와 오래 안 본 맞힌 단어(1/5)로 채운다", () => {
+    const wrong = cards("w", 8);
+    const fresh = cards("n", 30);
+    const seen = cards("o", 50);
+    const stats = new Map<string, KeyStat>([
+      ...wrong.map((c) => [c.key, stat(false, "2026-11-29T00:00:00Z")] as const),
+      ...seen.map((c, i) => [c.key, stat(true, `2026-11-${String(10 + (i % 19)).padStart(2, "0")}T00:00:00Z`)] as const),
+    ]);
+    const result = pickSmart([...wrong, ...fresh, ...seen], stats, 30);
+    expect(result.cards).toHaveLength(30);
+    expect(result.counts).toEqual({ wrong: 8, new: 16, old: 6 });
+    expect(sorted(result.cards.filter((c) => c.reason === "wrong").map((c) => c.key))).toEqual(sorted(wrong.map((c) => c.key)));
+    // 맞힌 단어는 가장 오래 안 본 것부터 (11/10 에 본 3개, 11/11 에 본 3개)
+    const oldSeen = result.cards.filter((c) => c.reason === "old").map((c) => stats.get(c.key)!.lastSeenAt.slice(0, 10));
+    expect(sorted(oldSeen)).toEqual(["2026-11-10", "2026-11-10", "2026-11-10", "2026-11-11", "2026-11-11", "2026-11-11"]);
+  });
+
+  it("틀린 단어가 문제 수보다 많으면 틀린 단어만 모두 낸다", () => {
+    const wrong = cards("w", 35);
+    const stats = new Map(wrong.map((c) => [c.key, stat(false, "2026-11-29T00:00:00Z")] as const));
+    const result = pickSmart([...wrong, ...cards("n", 10)], stats, 30);
+    expect(result.counts).toEqual({ wrong: 35, new: 0, old: 0 });
+  });
+
+  it("처음 보는 단어가 모자라면 맞힌 단어로, 맞힌 단어가 모자라면 처음 보는 단어로 채운다", () => {
+    const seen = cards("o", 40);
+    const stats = new Map(seen.map((c) => [c.key, stat(true, "2026-11-20T00:00:00Z")] as const));
+    expect(pickSmart([...cards("n", 3), ...seen], stats, 30).counts).toEqual({ wrong: 0, new: 3, old: 27 });
+    expect(pickSmart([...cards("n", 40), ...seen.slice(0, 2)], stats, 30).counts).toEqual({ wrong: 0, new: 28, old: 2 });
+  });
+
+  it("범위 단어가 문제 수보다 적으면 모두 낸다", () => {
+    const result = pickSmart(cards("n", 12), new Map(), 30);
+    expect(result.cards).toHaveLength(12);
+  });
+
+  it("같은 철자의 기록은 가장 최근 결과를 따르고 틀린 횟수는 더한다", () => {
+    const map = statsByKey([
+      { key: "present", lastCorrect: false, lastSeenAt: "2026-11-20T00:00:00Z", wrongCount: 2 },
+      { key: "present", lastCorrect: true, lastSeenAt: "2026-11-28T00:00:00Z", wrongCount: 1 },
+    ]);
+    expect(map.get("present")).toEqual({ lastCorrect: true, lastSeenAt: "2026-11-28T00:00:00Z", wrongCount: 3 });
+  });
+});
+
+describe("시험 만들기 입력 검사", () => {
+  const ok = { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, medium: "paper", dayIds: [3, 1, 3] };
+  it("정상 입력", () => {
+    expect(checkMakeTestInput(ok)).toEqual({
+      ok: true,
+      value: { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, medium: "paper", dayIds: [3, 1] },
+    });
+  });
+  it("영→한이면 첫 알파벳 힌트는 끈다, 잘못된 값은 막는다", () => {
+    expect(checkMakeTestInput({ ...ok, direction: "en_ko" })).toMatchObject({ value: { firstLetterHint: false } });
+    expect(checkMakeTestInput({ ...ok, count: 35 })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, mode: "review" })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, medium: "tv" })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, dayIds: [] })).toMatchObject({ ok: false });
+  });
+});

@@ -4,7 +4,8 @@ import type { SessionResponse, SetupInput } from "./lib/session";
 import type { ReviewWords } from "./lib/review";
 import type { Schedule, ScheduleView } from "./lib/schedule";
 import type { CompletionInput, StudyRecords } from "./lib/study";
-import type { TestDetail, TestSubmitInput, TestSummary } from "./lib/test";
+import type { MadeTest, MakeTestInput, QuestionCount } from "./lib/smart";
+import type { TestDetail, TestSheet, TestSubmitInput, TestSummary } from "./lib/test";
 import type { DayWords, WordInput, WordView } from "./lib/words";
 
 /** 서버가 돌려준 한국어 문구를 담은 오류. 화면에 그대로 보여 줍니다. */
@@ -95,6 +96,20 @@ export const api = {
       daysPerTest: schedule.daysPerTest,
     }),
   deleteSchedule: (studentId: number) => request<{ ok: true }>(`/api/students/${studentId}/schedule`, "DELETE"),
+
+  // 시험 만들기 (#14)
+  settings: () => request<{ questionCount: QuestionCount }>("/api/settings", "GET"),
+  updateSettings: (change: { questionCount: QuestionCount }) =>
+    request<{ questionCount: QuestionCount }>("/api/settings", "PATCH", change),
+  makeTest: (studentId: number, input: MakeTestInput) =>
+    request<MadeTest>(`/api/students/${studentId}/tests`, "POST", input),
+  pendingTests: (studentId: number, medium?: "screen" | "paper") =>
+    request<{ studentId: number; tests: TestSummary[] }>(
+      `/api/tests?studentId=${studentId}&pending=${medium ?? "1"}`,
+      "GET",
+    ),
+  testSheet: (testId: number) => request<TestSheet>(`/api/tests/${testId}/sheet`, "GET"),
+  deleteTest: (testId: number) => request<{ ok: true }>(`/api/tests/${testId}`, "DELETE"),
 };
 
 /** 오류를 화면에 보여 줄 문구로 바꿉니다. */

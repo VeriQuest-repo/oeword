@@ -2,6 +2,7 @@ import { checkDatabase } from "./db/health";
 import { handleBookApi } from "./routes/books";
 import { handleScheduleApi } from "./routes/schedules";
 import { handleSessionApi } from "./routes/session";
+import { handleSettingsApi } from "./routes/settings";
 import { handleStudyApi } from "./routes/study";
 import { handleTestApi } from "./routes/tests";
 import { handleWordApi } from "./routes/words";
@@ -35,6 +36,9 @@ export async function handleApi(request: Request, env: Env, now: Date = new Date
 
   const schedules = await handleScheduleApi(request, env.DB, now);
   if (schedules) return schedules;
+
+  const settings = await handleSettingsApi(request, env.DB, now);
+  if (settings) return settings;
 
   if (url.pathname === "/api/health") {
     if (request.method !== "GET") {

@@ -5,6 +5,8 @@ import type { MenuKey } from "../lib/permissions";
 import type { SessionResponse } from "../lib/session";
 import BooksPage from "./books/BooksPage";
 import LessonCard from "./home/LessonCard";
+import TodayTestCard from "./home/TodayTestCard";
+import MakeTestPage from "./make/MakeTestPage";
 import SettingsPage from "./settings/SettingsPage";
 import StudyPage from "./study/StudyPage";
 import ReviewHomeCard from "./test/ReviewHomeCard";
@@ -12,7 +14,7 @@ import TestPage from "./test/TestPage";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
-// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
+// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13)·시험 만들기(#14). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
 export default function MainPage({
   session,
   onChange,
@@ -74,6 +76,9 @@ export default function MainPage({
                 onOpenSettings={() => setCurrent("settings")}
               />
               {session.member.role === "student" && (
+                <TodayTestCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
+              )}
+              {session.member.role === "student" && (
                 <ReviewHomeCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
               )}
             </div>
@@ -84,6 +89,8 @@ export default function MainPage({
           <TestPage member={session.member} members={session.members} />
         ) : item?.key === "books" && session.canManage ? (
           <BooksPage />
+        ) : item?.key === "make-test" && session.canManage ? (
+          <MakeTestPage members={session.members} />
         ) : item?.key === "settings" && session.canManage ? (
           <SettingsPage members={session.members} />
         ) : (

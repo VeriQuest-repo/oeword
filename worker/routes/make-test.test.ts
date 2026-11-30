@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { createTestDb } from "../db/testing/sqlite-d1";
+import { call, familyWithCookies, NOW } from "./testing/api";
+
+// 직접 만든 짧은 예시 단어만 씁니다 (CLAUDE.md 6장).
+async function setup() {
+  const { db } = createTestDb();
+  const ctx = await familyWithCookies(db);
+  const bookId = (await call(db, "/api/books", { method: "POST", body: { title: "예시 단어장" }, cookie: ctx.guardian })).body
+    .book.id as number;
+  const d1 = (await call(db, `/api/books/${bookId}/days`, { method: "POST", body: {}, cookie: ctx.guardian })).body.day.id as number;
+  const d2 = (await call(db, `/api/books/${bookId}/days`, { method: "POST", body: {}, cookie: ctx.guardian })).body.day.id as number;
+  const words = Array.from({ length: 40 }, (_, i) => ({ text: `word${i}`, senses: [{ pos: "명사", meanings: [`뜻${i}`] }] }));
+  await call(db, `/api/days/${d1}/words/bulk`, { method: "POST", body: { words: words.slice(0, 20) }, cookie: ctx.guardian });
+  await call(db, `/api/days/${d2}/words/bulk`, { method: "POST", body: { words: words.slice(20) }, cookie: ctx.guardian });
+  return { db, ...ctx, bookId, d1, d2 };
+}
+
+const make = (dayIds: number[], extra: Record<string, unknown> = {}) => ({
+  mode: "smart",
+  count: 30,
+  direction: "en_ko",
+  firstLetterHint: false,
+  medium: "screen",
+  dayIds,
+  ...extra,
+});
+
+describe("시험 만들기", () => {
+  it("보호자가 스마트 출제로 30문제 화면 시험을 만들면 학생의 '오늘 시험'에 뜬다", async () => {
+    const { db, guardian, student, kid, d1, d2 } = await setup();
+    const res = await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: guardian, body: make([d1, d2]) });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ testNumber: 1, total: 30, counts: { wrong: 0, new: 30, old: 0 } });
+
+    const pending = await call(db, `/api/tests?studentId=${kid.id}&pending=screen`, { cookie: student });
+    expect(pending.body.tests).toHaveLength(1);
+    expect(pending.body.tests[0]).toMatchObject({ mode: "smart", medium: "screen", finishedAt: null, total: 30, correctCount: 0 });
+    // 아직 안 본 시험은 지난 시험 목록에 없음
+    expect((await call(db, `/api/tests?studentId=${kid.id}`, { cookie: student })).body.tests).toEqual([]);
+
+    const sheet = await call(db, `/api/tests/${res.body.id}/sheet`, { cookie: student });
+    expect(sheet.status).toBe(200);
+    expect(sheet.body).toMatchObject({ testNumber: 1, medium: "screen", dayLabels: ["Day 1", "Day 2"] });
+    expect(sheet.body.questions).toHaveLength(30);
+    expect(sheet.body.questions[0]).toMatchObject({ direction: "en_ko", senses: [{ pos: "명사" }] });
+  });
+
+  it("학생이 풀면 그 시험에 채점이 남고, 다음 스마트 출제에 틀린 단어가 모두 들어간다", async () => {
+    const { db, guardian, student, kid, d1, d2 } = await setup();
+    const made = await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: guardian, body: make([d1, d2]) });
+    const sheet = (await call(db, `/api/tests/${made.body.id}/sheet`, { cookie: student })).body;
+    // 앞 10문제만 맞게 쓰고 나머지는 비움 → 20개 틀림
+    const items = sheet.questions.map((q: { wordId: number; senses: { pos: string; meanings: string[] }[] }, i: number) => ({
+      wordId: q.wordId,
+      direction: "en_ko",
+      answer: i < 10 ? { 명사: q.senses[0]!.meanings[0] } : {},
+    }));
+    const startedAt = new Date(NOW.getTime() - 10 * 60 * 1000).toISOString();
+    const done = await call(db, "/api/tests", {
+      method: "POST",
+      cookie: student,
+      body: { testId: made.body.id, mode: "smart", direction: "en_ko", firstLetterHint: false, dayIds: [d1], startedAt, items },
+    });
+    expect(done.status).toBe(201);
+    expect(done.body).toMatchObject({ id: made.body.id, testNumber: 1, mode: "smart", correctCount: 10, total: 30, dayLabels: ["Day 1", "Day 2"] });
+    expect(done.body.createdAt).toBe("2026-11-24T04:50:00Z");
+
+    const history = await call(db, `/api/tests?studentId=${kid.id}`, { cookie: student });
+    expect(history.body.tests).toHaveLength(1);
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=1`, { cookie: student })).body.tests).toEqual([]);
+
+    // 다시 보내면 막음
+    const again = await call(db, "/api/tests", {
+      method: "POST",
+      cookie: student,
+      body: { testId: made.body.id, mode: "smart", direction: "en_ko", dayIds: [d1], startedAt, items },
+    });
+    expect(again.status).toBe(409);
+
+    // 다음 스마트 출제: 틀린 20개 모두 + 남은 10자리 중 1/5(6개)는 맞힌 단어, 나머지 4개는 처음 보는 단어
+    const next = await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: guardian, body: make([d1, d2]) });
+    expect(next.body).toMatchObject({ testNumber: 2, total: 30, counts: { wrong: 20, new: 4, old: 6 } });
+  });
+
+  it("전체 출제·종이 시험, 지우기, 권한", async () => {
+    const { db, guardian, student, kid, mom, d1 } = await setup();
+    const full = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1], { mode: "full", direction: "mixed", firstLetterHint: true, medium: "paper" }),
+    });
+    expect(full.body).toMatchObject({ total: 20, counts: null });
+    const sheet = (await call(db, `/api/tests/${full.body.id}/sheet`, { cookie: guardian })).body;
+    expect(sheet).toMatchObject({ medium: "paper", firstLetterHint: true, direction: "mixed" });
+    const dirs = sheet.questions.map((q: { direction: string }) => q.direction);
+    expect(dirs.filter((d: string) => d === "ko_en")).toHaveLength(10);
+
+    // 종이 시험은 학생 화면의 오늘 시험(screen)에 안 나옴
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=screen`, { cookie: student })).body.tests).toEqual([]);
+    // 화면에서 풀 수 없음
+    const solve = await call(db, "/api/tests", {
+      method: "POST",
+      cookie: student,
+      body: { testId: full.body.id, mode: "full", direction: "mixed", dayIds: [d1], startedAt: NOW.toISOString(), items: [{ wordId: 1, direction: "en_ko", answer: {} }] },
+    });
+    expect(solve.status).toBe(409);
+
+    // 학생은 시험을 만들거나 지울 수 없음 (보호자 관리)
+    expect((await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: student, body: make([d1]) })).status).toBe(403);
+    expect((await call(db, `/api/tests/${full.body.id}`, { method: "DELETE", cookie: student })).status).toBe(403);
+    // 보호자에게는 시험을 만들 수 없음
+    expect((await call(db, `/api/students/${mom.id}/tests`, { method: "POST", cookie: guardian, body: make([d1]) })).status).toBe(404);
+
+    expect((await call(db, `/api/tests/${full.body.id}`, { method: "DELETE", cookie: guardian })).status).toBe(200);
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=1`, { cookie: guardian })).body.tests).toEqual([]);
+  });
+
+  it("기본 문제 수 설정", async () => {
+    const { db, guardian, student } = await setup();
+    expect((await call(db, "/api/settings", { cookie: student })).body).toEqual({ questionCount: 30 });
+    expect((await call(db, "/api/settings", { method: "PATCH", cookie: guardian, body: { questionCount: 45 } })).status).toBe(400);
+    expect((await call(db, "/api/settings", { method: "PATCH", cookie: student, body: { questionCount: 40 } })).status).toBe(403);
+    expect((await call(db, "/api/settings", { method: "PATCH", cookie: guardian, body: { questionCount: 40 } })).body).toEqual({
+      questionCount: 40,
+    });
+  });
+});
