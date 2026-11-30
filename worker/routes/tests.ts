@@ -496,7 +496,7 @@ function summaryOf(row: TestRow): Omit<TestSummary, "dayLabels"> {
 }
 
 /** 이 학생의 시험을 볼 수 있는지. 학생은 자기 것만, 보호자(또는 관리 권한)는 가족의 아이 것을 봅니다. */
-async function checkStudent(
+export async function checkStudent(
   db: D1Database,
   actor: { familyId: number; member: { id: number; role: string }; canManage: boolean },
   studentId: number,

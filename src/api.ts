@@ -1,6 +1,7 @@
 // 화면에서 /api/* 를 부르는 함수 (화면 전용, 서버에서는 쓰지 않음). 로그인·구성원 선택 (#3).
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
 import type { SessionResponse, SetupInput } from "./lib/session";
+import type { StudyReport } from "./lib/records";
 import type { ReviewWords } from "./lib/review";
 import type { Schedule, ScheduleView } from "./lib/schedule";
 import type { CompletionInput, StudyRecords } from "./lib/study";
@@ -116,6 +117,10 @@ export const api = {
     request<{ studentId: number; tests: TestSummary[] }>(`/api/tests?studentId=${studentId}&number=${testNumber}`, "GET"),
   savePaperResult: (testId: number, wrongPositions: number[]) =>
     request<TestDetail>(`/api/tests/${testId}/paper-result`, "PUT", { wrongPositions }),
+
+  // 공부 기록 (#17)
+  studyReport: (studentId: number, end: string | null) =>
+    request<StudyReport>(`/api/students/${studentId}/records${end ? `?end=${end}` : ""}`, "GET"),
 };
 
 /** 오류를 화면에 보여 줄 문구로 바꿉니다. */

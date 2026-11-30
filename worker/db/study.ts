@@ -59,3 +59,15 @@ export async function familyDayIds(db: D1Database, familyId: number, dayIds: num
     .all<{ id: number }>();
   return results.map((r) => r.id);
 }
+
+/** 한 학생의 외우기 완료 시각 중 [from, to) 인 것 (공부 기록 #17) */
+export async function listCompletionTimes(db: D1Database, studentId: number, from: string, to: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT completed_at FROM study_completion
+       WHERE student_id = ? AND completed_at >= ? AND completed_at < ? ORDER BY completed_at`,
+    )
+    .bind(studentId, from, to)
+    .all<{ completed_at: string }>();
+  return results.map((r) => r.completed_at);
+}
