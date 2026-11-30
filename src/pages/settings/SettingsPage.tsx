@@ -1,0 +1,231 @@
+import { useEffect, useState } from "react";
+import { api, errorMessage } from "../../api";
+import { ConfirmButton, ErrorText, inputClass, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
+import type { BookSummary } from "../../lib/books";
+import {
+  type LessonView,
+  rangeLabel,
+  reanchor,
+  relativeDateLabel,
+  type ScheduleView,
+  todayKst,
+  weekdaysLabel,
+} from "../../lib/schedule";
+import type { MemberSummary } from "../../lib/session";
+import ScheduleEditor from "./ScheduleEditor";
+
+// 설정 메뉴 (관리 권한). 지금은 학생별 학원 일정 (#13). 문제 수·관리 방식은 다음 이슈에서 더합니다.
+export default function SettingsPage({ members }: { members: MemberSummary[] }) {
+  const students = members.filter((m) => m.role === "student");
+  const [schedules, setSchedules] = useState<ScheduleView[] | null>(null);
+  const [books, setBooks] = useState<BookSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.schedules(), api.books()])
+      .then(([s, b]) => {
+        setSchedules(s.schedules);
+        setBooks(b.books);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  function replace(studentId: number, view: ScheduleView | null) {
+    setSchedules((list) => [...(list ?? []).filter((s) => s.studentId !== studentId), ...(view ? [view] : [])]);
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
+      <ErrorText message={error} />
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">학원 일정</h2>
+          <p className="mt-1 text-base text-slate-500">
+            요일과 시작 범위만 정하면 수업마다 하루씩 밀린 범위가 자동으로 나와요. 학원 범위와 다르면 그 수업의 범위를 고쳐
+            주세요.
+          </p>
+        </div>
+        {schedules === null || books === null ? (
+          !error && <p className="text-base text-slate-400">불러오는 중…</p>
+        ) : students.length === 0 ? (
+          <Panel>
+            <p className="text-base text-slate-600">학생이 없어요.</p>
+          </Panel>
+        ) : (
+          students.map((st) => (
+            <StudentSchedule
+              key={st.id}
+              student={st}
+              books={books}
+              view={schedules.find((s) => s.studentId === st.id) ?? null}
+              onChange={(view) => replace(st.id, view)}
+            />
+          ))
+        )}
+      </section>
+    </div>
+  );
+}
+
+function StudentSchedule({
+  student,
+  books,
+  view,
+  onChange,
+}: {
+  student: MemberSummary;
+  books: BookSummary[];
+  view: ScheduleView | null;
+  onChange: (view: ScheduleView | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fallbackToday] = useState(() => todayKst(new Date()));
+  const today = view?.today ?? fallbackToday;
+  const activeBooks = books.filter((b) => !b.archived);
+
+  async function remove() {
+    setError(null);
+    try {
+      await api.deleteSchedule(student.id);
+      onChange(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <Panel>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-semibold text-slate-800">{student.name}</h3>
+        {view && !editing && (
+          <p className="text-base text-slate-500">
+            {weekdaysLabel(view.weekdays)} · {view.bookTitle} · 한 번에 Day {view.daysPerTest}개
+          </p>
+        )}
+      </div>
+      <ErrorText message={error} />
+      {editing ? (
+        activeBooks.length === 0 ? (
+          <p className="text-base text-slate-600">단어장을 먼저 만들어 주세요.</p>
+        ) : (
+          <ScheduleEditor
+            studentId={student.id}
+            today={today}
+            books={activeBooks}
+            current={view}
+            onSaved={(next) => {
+              onChange(next);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        )
+      ) : view ? (
+        <>
+          <ul className="divide-y divide-slate-100">
+            {[...(view.todayLesson ? [view.todayLesson] : []), ...view.upcoming].map((lesson) => (
+              <LessonRow
+                key={lesson.date}
+                lesson={lesson}
+                today={today}
+                onFix={async (firstDay) => {
+                  const { schedule } = await api.saveSchedule(student.id, reanchor(view, lesson.date, firstDay));
+                  onChange(schedule);
+                }}
+              />
+            ))}
+          </ul>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <OutlineButton onClick={() => setEditing(true)}>일정 바꾸기</OutlineButton>
+            <ConfirmButton label="일정 지우기" confirmLabel="정말 지우기" onConfirm={remove} />
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-base text-slate-600">아직 학원 일정이 없어요.</p>
+          <PrimaryButton type="button" onClick={() => setEditing(true)}>
+            학원 일정 정하기
+          </PrimaryButton>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/** 수업 한 번. "범위 고치기"로 그 수업의 첫 Day 를 바꾸면 이후 수업도 거기서부터 밀립니다. */
+function LessonRow({
+  lesson,
+  today,
+  onFix,
+}: {
+  lesson: LessonView;
+  today: string;
+  onFix: (firstDay: number) => Promise<void>;
+}) {
+  const [fixing, setFixing] = useState(false);
+  const [value, setValue] = useState(String(lesson.dayNumbers[0] ?? 1));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const missing = lesson.days.filter((d) => d.dayId === null).map((d) => d.dayNumber);
+
+  async function save() {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1) {
+      setError("첫 Day 번호를 숫자로 적어 주세요.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onFix(n);
+      setFixing(false);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="text-base text-slate-600">{relativeDateLabel(lesson.date, today)}</p>
+          <p className="text-lg font-semibold text-slate-900">{rangeLabel(lesson.dayNumbers)}</p>
+          {missing.length > 0 && (
+            <p className="text-sm text-amber-700">{rangeLabel(missing)}은(는) 아직 단어장에 없어요.</p>
+          )}
+        </div>
+        {!fixing && (
+          <OutlineButton onClick={() => setFixing(true)} className="shrink-0">
+            범위 고치기
+          </OutlineButton>
+        )}
+      </div>
+      {fixing && (
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-base text-slate-700">이날 첫 Day</span>
+            <input
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
+              aria-label="이날 범위의 첫 Day 번호"
+              className={`${inputClass} w-24`}
+            />
+            <PrimaryButton type="button" onClick={save} disabled={saving}>
+              {saving ? "저장하는 중…" : "저장"}
+            </PrimaryButton>
+            <OutlineButton onClick={() => setFixing(false)} className="min-h-14">
+              취소
+            </OutlineButton>
+          </div>
+          <p className="text-sm text-slate-500">이 수업부터 고친 범위에서 다시 하루씩 밀려요.</p>
+          <ErrorText message={error} />
+        </div>
+      )}
+    </li>
+  );
+}
