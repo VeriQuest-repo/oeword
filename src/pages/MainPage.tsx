@@ -7,6 +7,8 @@ import BooksPage from "./books/BooksPage";
 import LessonCard from "./home/LessonCard";
 import TodayTestCard from "./home/TodayTestCard";
 import MakeTestPage from "./make/MakeTestPage";
+import PaperCheckCard from "./home/PaperCheckCard";
+import PaperCheckPage from "./paper/PaperCheckPage";
 import PrintSheet from "./print/PrintSheet";
 import SettingsPage from "./settings/SettingsPage";
 import StudyPage from "./study/StudyPage";
@@ -15,7 +17,7 @@ import TestPage from "./test/TestPage";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
-// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13)·시험 만들기(#14)·시험지 출력(#15). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
+// 메뉴가 있는 화면. 단어장(#4~#6)·외우기(#7)·시험(#10)·설정의 학원 일정(#13)·시험 만들기(#14)·시험지 출력(#15)·종이 시험 체크(#16). 나머지 메뉴 화면은 다음 이슈에서 만듭니다.
 export default function MainPage({
   session,
   onChange,
@@ -26,6 +28,13 @@ export default function MainPage({
   const [current, setCurrent] = useState<MenuKey>("home");
   // 시험지 출력 화면 (#15). 열려 있으면 시험 만들기 대신 보여 줍니다.
   const [printTestId, setPrintTestId] = useState<number | null>(null);
+  // 다른 화면에서 "결과 체크"·"결과 고치기"를 눌러 종이 시험 체크로 넘어갈 때 열 시험 (#16)
+  const [paperTestId, setPaperTestId] = useState<number | null>(null);
+  const checkPaper = (testId: number | null) => {
+    setPrintTestId(null);
+    setPaperTestId(testId);
+    setCurrent("paper-check");
+  };
   const item = session.menu.find((m) => m.key === current) ?? session.menu[0];
 
   async function switchMember() {
@@ -81,6 +90,16 @@ export default function MainPage({
                 canManage={session.canManage}
                 onOpenSettings={() => setCurrent("settings")}
               />
+              {session.canManage && (
+                <PaperCheckCard
+                  students={
+                    session.member.role === "student"
+                      ? [session.member]
+                      : session.members.filter((m) => m.role === "student")
+                  }
+                  onOpen={() => checkPaper(null)}
+                />
+              )}
               {session.member.role === "student" && (
                 <TodayTestCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
               )}
@@ -92,7 +111,11 @@ export default function MainPage({
         ) : item?.key === "study" ? (
           <StudyPage member={session.member} members={session.members} />
         ) : item?.key === "test" ? (
-          <TestPage member={session.member} members={session.members} />
+          <TestPage
+            member={session.member}
+            members={session.members}
+            onEditPaper={session.canManage ? (testId) => checkPaper(testId) : undefined}
+          />
         ) : item?.key === "books" && session.canManage ? (
           <BooksPage />
         ) : item?.key === "make-test" && session.canManage && printTestId !== null ? (
@@ -100,10 +123,18 @@ export default function MainPage({
         ) : item?.key === "make-test" && session.canManage ? (
           <MakeTestPage
             members={session.members}
+            onCheckPaper={(testId) => checkPaper(testId)}
             onPrint={(testId) => {
               setPrintTestId(testId);
               window.scrollTo({ top: 0 });
             }}
+          />
+        ) : item?.key === "paper-check" && session.canManage ? (
+          <PaperCheckPage
+            member={session.member}
+            members={session.members}
+            openTestId={paperTestId}
+            onOpened={() => setPaperTestId(null)}
           />
         ) : item?.key === "settings" && session.canManage ? (
           <SettingsPage members={session.members} />

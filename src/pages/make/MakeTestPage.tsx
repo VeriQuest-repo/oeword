@@ -34,10 +34,13 @@ const dayIdsOf = (lesson: LessonView) => lesson.days.flatMap((d) => (d.dayId ===
 export default function MakeTestPage({
   members,
   onPrint,
+  onCheckPaper,
 }: {
   members: MemberSummary[];
   /** 시험지 출력 화면 열기 (#15) */
   onPrint?: (testId: number) => void;
+  /** 종이 시험 결과 체크 열기 (#16) */
+  onCheckPaper?: (testId: number) => void;
 }) {
   const students = members.filter((m) => m.role === "student");
   const [studentId, setStudentId] = useState<number | null>(students[0]?.id ?? null);
@@ -86,6 +89,7 @@ export default function MakeTestPage({
           books={books.filter((b) => !b.archived)}
           defaultCount={defaultCount}
           onPrint={onPrint}
+          onCheckPaper={onCheckPaper}
         />
       )}
     </div>
@@ -98,12 +102,14 @@ function MakeTestForm({
   books,
   defaultCount,
   onPrint,
+  onCheckPaper,
 }: {
   student: MemberSummary;
   schedule: ScheduleView | null;
   books: BookSummary[];
   defaultCount: QuestionCount;
   onPrint?: (testId: number) => void;
+  onCheckPaper?: (testId: number) => void;
 }) {
   // 제안 범위: 오늘 수업, 다음 수업. 처음에는 다음 수업 범위를 골라 둡니다 (보통 다음 학원 날을 준비하는 시험).
   const suggestions: LessonView[] = schedule
@@ -311,7 +317,10 @@ function MakeTestForm({
         </PrimaryButton>
       </div>
 
-      <PendingTests studentId={student.id} studentName={student.name} refreshKey={refreshKey} onPrint={onPrint} />
+      <PendingTests studentId={student.id} studentName={student.name} refreshKey={refreshKey}
+        onPrint={onPrint}
+        onCheckPaper={onCheckPaper}
+      />
     </div>
   );
 }
@@ -322,11 +331,13 @@ function PendingTests({
   studentName,
   refreshKey,
   onPrint,
+  onCheckPaper,
 }: {
   studentId: number;
   studentName: string;
   refreshKey: number;
   onPrint?: (testId: number) => void;
+  onCheckPaper?: (testId: number) => void;
 }) {
   const [reload, setReload] = useState(0);
   const key = `${studentId}:${refreshKey}:${reload}`;
@@ -381,6 +392,15 @@ function PendingTests({
                   className="min-h-12 rounded-2xl px-4 text-base font-medium text-indigo-700 hover:bg-indigo-50"
                 >
                   시험지
+                </button>
+              )}
+              {onCheckPaper && t.medium === "paper" && (
+                <button
+                  type="button"
+                  onClick={() => onCheckPaper(t.id)}
+                  className="min-h-12 rounded-2xl px-4 text-base font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  결과 체크
                 </button>
               )}
               <ConfirmButton label="지우기" confirmLabel="정말 지우기" onConfirm={() => remove(t.id)} />

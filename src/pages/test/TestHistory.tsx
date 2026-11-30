@@ -66,6 +66,7 @@ export default function TestHistory({
                     <span className="block break-words text-sm text-slate-500">
                       {t.dayLabels.join(" · ") || "범위 없음"} · {DIRECTION_LABELS[t.direction]}
                       {t.mode !== "full" && ` · ${MODE_LABELS[t.mode]}`}
+                      {t.medium === "paper" && " · 종이"}
                     </span>
                   </span>
                   <span

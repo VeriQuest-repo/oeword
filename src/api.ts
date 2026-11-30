@@ -110,6 +110,12 @@ export const api = {
     ),
   testSheet: (testId: number) => request<TestSheet>(`/api/tests/${testId}/sheet`, "GET"),
   deleteTest: (testId: number) => request<{ ok: true }>(`/api/tests/${testId}`, "DELETE"),
+
+  // 종이 시험 체크 (#16)
+  testByNumber: (studentId: number, testNumber: number) =>
+    request<{ studentId: number; tests: TestSummary[] }>(`/api/tests?studentId=${studentId}&number=${testNumber}`, "GET"),
+  savePaperResult: (testId: number, wrongPositions: number[]) =>
+    request<TestDetail>(`/api/tests/${testId}/paper-result`, "PUT", { wrongPositions }),
 };
 
 /** 오류를 화면에 보여 줄 문구로 바꿉니다. */
