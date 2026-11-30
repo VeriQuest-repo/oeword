@@ -19,18 +19,23 @@ export function testDateLabel(iso: string): string {
 export default function TestResult({
   detail,
   onRetryWrong,
+  onEditPaper,
   onBack,
   backLabel,
 }: {
   detail: TestDetail;
   /** 틀린 단어만 다시 시험 (보호자가 아이 기록을 볼 때는 없음) */
   onRetryWrong?: () => void;
+  /** 종이 시험 결과 고치기 (#16, 관리 권한) */
+  onEditPaper?: () => void;
   onBack: () => void;
   backLabel: string;
 }) {
   const wrong = detail.items.filter((it) => !it.correct);
   const [onlyWrong, setOnlyWrong] = useState(false);
-  const took = durationLabel(detail.createdAt, detail.finishedAt);
+  const paper = detail.medium === "paper";
+  // 종이 시험은 체크한 시각이 끝난 시각이라 걸린 시간을 보여 주지 않습니다.
+  const took = paper ? null : durationLabel(detail.createdAt, detail.finishedAt);
   const shown = onlyWrong ? wrong : detail.items;
 
   return (
@@ -39,6 +44,7 @@ export default function TestResult({
         <BackButton onClick={onBack}>{backLabel}</BackButton>
         <p className="text-base text-slate-500">
           {detail.testNumber !== null && `${detail.testNumber}회 · `}
+          {paper && "종이 시험 · "}
           {testDateLabel(detail.createdAt)}
         </p>
         <p className="mt-0.5 text-base text-slate-500">
@@ -62,6 +68,11 @@ export default function TestResult({
             틀린 단어만 다시 시험 ({wrong.length}개)
           </PrimaryButton>
         )}
+        {onEditPaper && (
+          <OutlineButton onClick={onEditPaper} className="min-h-14 text-lg">
+            결과 고치기
+          </OutlineButton>
+        )}
         {wrong.length > 0 && (
           <OutlineButton aria-pressed={onlyWrong} onClick={() => setOnlyWrong((v) => !v)} className="min-h-14 text-lg">
             {onlyWrong ? "모든 문제 보기" : "틀린 문제만 보기"}
@@ -71,15 +82,18 @@ export default function TestResult({
 
       <ol className="space-y-3">
         {shown.map((item) => (
-          <ItemRow key={item.position} item={item} />
+          <ItemRow key={item.position} item={item} paper={paper} />
         ))}
       </ol>
     </div>
   );
 }
 
-/** 문제 하나: 틀린 문제는 붉은 테두리로 강조하고, 내 답 옆에 단어장 뜻을 분명히 보여 줍니다. */
-function ItemRow({ item }: { item: TestItemResult }) {
+/**
+ * 문제 하나: 틀린 문제는 붉은 테두리로 강조하고, 내 답 옆에 단어장 뜻을 분명히 보여 줍니다.
+ * 종이 시험(#16)은 답이 종이에 있어 맞음·틀림과 단어장 뜻만 보여 줍니다.
+ */
+function ItemRow({ item, paper }: { item: TestItemResult; paper: boolean }) {
   return (
     <li>
       <Panel className={item.correct ? "" : "bg-rose-50/40 ring-2 ring-rose-300"}>
@@ -100,7 +114,16 @@ function ItemRow({ item }: { item: TestItemResult }) {
           </span>
         </div>
 
-        {item.direction === "en_ko" ? (
+        {paper ? (
+          <ul className="mt-3 space-y-1">
+            {item.senses.map((s) => (
+              <li key={s.pos} className="flex items-baseline gap-2 text-lg text-slate-700">
+                <PosTag pos={s.pos} />
+                <span className="min-w-0 break-words">{s.meanings.join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        ) : item.direction === "en_ko" ? (
           <ul className="mt-3 space-y-3">
             {(item.senseGrades ?? []).map((g) => (
               <li key={g.pos} className="grid gap-1 sm:grid-cols-[auto_1fr_1fr] sm:items-baseline sm:gap-4">

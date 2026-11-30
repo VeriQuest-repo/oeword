@@ -69,6 +69,8 @@ export interface TestDetail {
   testNumber: number | null;
   studentId: number | null;
   mode: TestMode;
+  /** 종이 시험(#16)은 답 없이 맞음·틀림만 있습니다 */
+  medium: "screen" | "paper";
   direction: TestDirection;
   firstLetterHint: boolean;
   createdAt: string;
@@ -250,6 +252,20 @@ export function checkSubmitInput(body: unknown, now: Date): Checked<TestSubmitIn
 }
 
 /** D1 에 저장하는 시각 모양 (초까지, Z). 예: 2026-11-28T12:00:00Z */
+/** PUT /api/tests/:id/paper-result 요청 (#16): 종이 시험에서 틀린 문제 번호들. 나머지는 맞음입니다. */
+export interface PaperResultInput {
+  wrongPositions: number[];
+}
+
+export function checkPaperResultInput(body: unknown): Checked<PaperResultInput> {
+  const raw = typeof body === "object" && body !== null ? (body as Record<string, unknown>).wrongPositions : undefined;
+  if (!Array.isArray(raw) || raw.length > TEST_MAX_ITEMS) return { ok: false, message: "틀린 문제를 읽지 못했어요." };
+  if (!raw.every((p) => Number.isSafeInteger(p) && (p as number) >= 1 && (p as number) <= TEST_MAX_ITEMS)) {
+    return { ok: false, message: "틀린 문제를 읽지 못했어요." };
+  }
+  return { ok: true, value: { wrongPositions: [...new Set(raw as number[])] } };
+}
+
 export function isoSeconds(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }

@@ -11,7 +11,7 @@ export function canManage(role: MemberRole, manageMode: ManageMode): boolean {
   return manageMode === "guardian" ? role === "guardian" : role === "student";
 }
 
-export type MenuKey = "home" | "study" | "test" | "books" | "make-test" | "records" | "settings";
+export type MenuKey = "home" | "study" | "test" | "books" | "make-test" | "paper-check" | "records" | "settings";
 
 export interface MenuItem {
   key: MenuKey;
@@ -23,6 +23,7 @@ const STUDY: MenuItem = { key: "study", label: "외우기" };
 const TEST: MenuItem = { key: "test", label: "시험" };
 const BOOKS: MenuItem = { key: "books", label: "단어장" };
 const MAKE_TEST: MenuItem = { key: "make-test", label: "시험 만들기" };
+const PAPER_CHECK: MenuItem = { key: "paper-check", label: "종이 시험 체크" };
 const RECORDS: MenuItem = { key: "records", label: "기록" };
 const SETTINGS: MenuItem = { key: "settings", label: "설정" };
 
@@ -34,7 +35,7 @@ const SETTINGS: MenuItem = { key: "settings", label: "설정" };
 export function menuFor(role: MemberRole, manageMode: ManageMode): MenuItem[] {
   const manage = canManage(role, manageMode);
   if (role === "student") {
-    return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, RECORDS, SETTINGS] : [HOME, STUDY, TEST];
+    return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS] : [HOME, STUDY, TEST];
   }
-  return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, RECORDS, SETTINGS] : [HOME, RECORDS];
+  return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS] : [HOME, RECORDS];
 }

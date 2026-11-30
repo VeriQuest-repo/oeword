@@ -40,7 +40,16 @@ export function retryPlan(detail: TestDetail): TestPlan {
 }
 
 // 시험 메뉴 (#10, #11, #12, #14): 보던 시험 · 오늘 시험 · 다시 볼 단어 · 새 시험 고르기 · 지난 시험 → 시험 → 한꺼번에 채점 → 결과
-export default function TestPage({ member, members }: { member: MemberSummary; members: MemberSummary[] }) {
+export default function TestPage({
+  member,
+  members,
+  onEditPaper,
+}: {
+  member: MemberSummary;
+  members: MemberSummary[];
+  /** 종이 시험 결과 고치기 (#16, 관리 권한이 있을 때만) */
+  onEditPaper?: (testId: number) => void;
+}) {
   const students = members.filter((m) => m.role === "student");
   const [step, setStep] = useState<Step>({ kind: "home" });
   // 같은 기기에서 보던 시험 (앱을 닫았다 열어도 이어서 봄)
@@ -133,6 +142,7 @@ export default function TestPage({ member, members }: { member: MemberSummary; m
       <TestResult
         detail={detail}
         onRetryWrong={own ? () => begin(retryPlan(detail)) : undefined}
+        onEditPaper={detail.medium === "paper" && detail.id !== null && onEditPaper ? () => onEditPaper(detail.id!) : undefined}
         onBack={() => setStep({ kind: "home" })}
         backLabel={step.fromHistory ? "지난 시험" : "시험"}
       />

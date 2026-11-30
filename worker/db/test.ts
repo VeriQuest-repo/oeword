@@ -134,6 +134,87 @@ export async function finishTest(
   ]);
 }
 
+/**
+ * 종이 시험 결과를 저장합니다 (#16). 틀린 문제 번호만 받아 나머지는 맞음으로 채웁니다.
+ * - 처음 체크: 채점 시각(finished_at)을 남기고 단어별 기록(word_stat)을 화면 시험과 똑같이 고칩니다.
+ * - 고치기(이미 체크한 시험): 바뀐 문항만 맞음↔틀림을 바꾸고, 단어별 기록의 횟수도 그만큼 옮깁니다.
+ *   마지막 결과(last_correct)는 이 시험이 그 단어의 마지막 시험일 때만 바꿉니다 (그 뒤 시험이 있으면 그 결과가 마지막).
+ * 답(answer)은 종이에 적었으므로 비워 둡니다(NULL).
+ */
+export async function savePaperResult(
+  db: D1Database,
+  input: {
+    testId: number;
+    studentId: number;
+    /** 이미 체크한 시험이면 그때의 채점 시각, 처음이면 null */
+    finishedAt: string | null;
+    checkedAt: string;
+    /** 문항별 이번 결과와 (고치기면) 전의 결과 */
+    items: { position: number; wordId: number; isCorrect: boolean; wasCorrect: boolean | null }[];
+  },
+): Promise<string> {
+  const statements: D1PreparedStatement[] = [];
+  const wrong = input.items.filter((it) => !it.isCorrect).map((it) => it.position);
+  if (input.finishedAt === null) {
+    statements.push(
+      db.prepare("UPDATE test SET finished_at = ? WHERE id = ? AND finished_at IS NULL").bind(input.checkedAt, input.testId),
+      db.prepare("UPDATE test_item SET is_correct = 1 WHERE test_id = ?").bind(input.testId),
+      ...inUpdates(db, "UPDATE test_item SET is_correct = 0 WHERE test_id = ? AND position IN", [input.testId], wrong),
+      ...wordStatStatements(db, input.studentId, input.checkedAt, input.items),
+    );
+    await db.batch(statements);
+    return input.checkedAt;
+  }
+  const toCorrect = input.items.filter((it) => it.isCorrect && it.wasCorrect === false);
+  const toWrong = input.items.filter((it) => !it.isCorrect && it.wasCorrect === true);
+  statements.push(
+    ...inUpdates(db, "UPDATE test_item SET is_correct = 1 WHERE test_id = ? AND position IN", [input.testId], toCorrect.map((it) => it.position)),
+    ...inUpdates(db, "UPDATE test_item SET is_correct = 0 WHERE test_id = ? AND position IN", [input.testId], toWrong.map((it) => it.position)),
+    ...inUpdates(
+      db,
+      `UPDATE word_stat SET correct_count = correct_count + 1, wrong_count = max(wrong_count - 1, 0),
+         last_correct = CASE WHEN last_seen_at = ? THEN 1 ELSE last_correct END
+       WHERE student_id = ? AND word_id IN`,
+      [input.finishedAt, input.studentId],
+      toCorrect.map((it) => it.wordId),
+    ),
+    ...inUpdates(
+      db,
+      `UPDATE word_stat SET wrong_count = wrong_count + 1, correct_count = max(correct_count - 1, 0),
+         last_correct = CASE WHEN last_seen_at = ? THEN 0 ELSE last_correct END
+       WHERE student_id = ? AND word_id IN`,
+      [input.finishedAt, input.studentId],
+      toWrong.map((it) => it.wordId),
+    ),
+  );
+  if (statements.length > 0) await db.batch(statements);
+  return input.finishedAt;
+}
+
+/** `... IN (?, ?, …)` UPDATE 를 값 100개 한도에 맞춰 나눕니다. */
+function inUpdates(db: D1Database, head: string, fixed: (string | number)[], values: number[]): D1PreparedStatement[] {
+  const perQuery = 100 - fixed.length;
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < values.length; i += perQuery) {
+    const chunk = values.slice(i, i + perQuery);
+    statements.push(db.prepare(`${head} (${chunk.map(() => "?").join(", ")})`).bind(...fixed, ...chunk));
+  }
+  return statements;
+}
+
+/** 학생의 시험 번호로 시험 찾기 (#16 종이 시험 체크). */
+export async function getTestByNumber(
+  db: D1Database,
+  familyId: number,
+  studentId: number,
+  testNumber: number,
+): Promise<TestRow | null> {
+  return db
+    .prepare(`${TEST_WITH_COUNTS} WHERE m.family_id = ? AND t.student_id = ? AND t.test_number = ?`)
+    .bind(familyId, studentId, testNumber)
+    .first<TestRow>();
+}
+
 /** 아직 채점하지 않은 시험 지우기 (#14). 문항·범위도 함께 지워집니다 (ON DELETE CASCADE). */
 export async function deletePendingTest(db: D1Database, testId: number): Promise<number> {
   const result = await db.prepare("DELETE FROM test WHERE id = ? AND finished_at IS NULL").bind(testId).run();

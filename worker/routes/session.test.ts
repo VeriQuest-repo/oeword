@@ -216,7 +216,7 @@ describe("누가 쓰나요?", () => {
       request("/api/session/member", { method: "PUT", body: { memberId: mom.id }, cookie }),
     );
     expect(body).toMatchObject({ state: "ready", canManage: true });
-    expect(body.state === "ready" && body.menu).toHaveLength(7);
+    expect(body.state === "ready" && body.menu).toHaveLength(8);
 
     await updateSettings(db, family.id, { manageMode: "self" });
     expect((await call(db, request("/api/session", { cookie }))).body).toMatchObject({
