@@ -11,3 +11,19 @@ html {
 body {
   word-break: keep-all;
 }
+
+/* 시험지 출력 (#15): A4 세로, 여백 12mm. 종이 한 장(.print-page)마다 새 쪽에서 시작합니다. */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: white;
+  }
+  .print-page + .print-page {
+    break-before: page;
+  }
+}
