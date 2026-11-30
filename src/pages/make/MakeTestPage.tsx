@@ -296,14 +296,15 @@ function MakeTestForm({
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
         {onPrint && (
-          <PrimaryButton
+          // PrimaryButton 에 색을 덮어쓰면 글자색(text-white)이 이겨 글자가 안 보여서, 테두리 버튼을 따로 둡니다.
+          <button
             type="button"
             disabled={picked.length === 0 || busy}
             onClick={() => make("paper")}
-            className="bg-white text-indigo-700 ring-2 ring-indigo-600 hover:bg-indigo-50 disabled:bg-white disabled:text-indigo-300 disabled:ring-indigo-200"
+            className="min-h-14 rounded-2xl border-2 border-indigo-600 bg-white px-6 text-lg font-semibold text-indigo-700 hover:bg-indigo-50 disabled:border-indigo-200 disabled:text-indigo-300"
           >
             시험지 출력
-          </PrimaryButton>
+          </button>
         )}
         <PrimaryButton type="button" disabled={picked.length === 0 || busy} onClick={() => make("screen")}>
           {busy ? "만드는 중…" : picked.length === 0 ? "Day를 골라 주세요" : "화면 시험으로 보내기"}
