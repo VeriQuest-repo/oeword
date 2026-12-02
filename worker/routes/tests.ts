@@ -41,6 +41,7 @@ import {
   createTest,
   deletePendingTest,
   finishTest,
+  getAttempt,
   getTest,
   getTestByNumber,
   listPendingTests,
@@ -56,7 +57,7 @@ import { checkMakeTestInput, type MadeTest, pickSmart, statsByKey } from "../../
 import { assignDirections, shuffle } from "../../src/lib/study";
 import { pickReviewWords, type ReviewCard, type ReviewWords } from "../../src/lib/review";
 import { todayKst } from "../../src/lib/schedule";
-import type { TestAssignment } from "../../src/lib/test";
+import { passedOf, type RetakeInfo, type TestAssignment } from "../../src/lib/test";
 import { dispatch, fail, json, readJson, requireActor, type Route } from "./http";
 import { wordView } from "./words";
 
@@ -228,7 +229,11 @@ export const TEST_ROUTES: Route[] = [
           });
         }
 
+        // 커트라인을 넘지 못하면 같은 단어로 재시험을 만듭니다 (#69).
+        const finished = assigned ? await getTest(db, actor.familyId, assigned.id) : null;
+        const cutoff = finished ? await settleCutoff(db, finished, now) : { passed: null, retake: null };
         const body: TestDetail = {
+          ...cutoff,
           id: saved?.id ?? null,
           testNumber: saved?.testNumber ?? null,
           studentId: saved ? actor.member.id : null,
@@ -349,6 +354,8 @@ export const TEST_ROUTES: Route[] = [
           })),
         });
         const saved = await getTest(db, actor.familyId, test.id);
+        // 종이로 본 시험도 결과를 넣으면 커트라인을 보고 재시험을 만들거나, 고쳐서 통과하면 안 본 재시험을 지웁니다 (#69).
+        if (saved) await settleCutoff(db, saved, now);
         const body = saved && (await testDetail(db, actor.familyId, saved));
         if (!body) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
         return json(body);
@@ -492,7 +499,10 @@ async function testDetail(db: D1Database, familyId: number, test: TestRow): Prom
       ),
     );
   }
+  const next = test.finished_at === null ? null : await getAttempt(db, test.retake_of ?? test.id, test.attempt + 1);
   return {
+    passed: test.finished_at === null ? null : passedOf(cutoffOf(test)),
+    retake: next && retakeInfo(next),
     id: test.id,
     testNumber: test.test_number,
     studentId: test.student_id,
@@ -509,6 +519,53 @@ async function testDetail(db: D1Database, familyId: number, test: TestRow): Prom
     total: test.total,
     items,
   };
+}
+
+const cutoffOf = (t: TestRow) => ({ passScore: t.pass_score, correctCount: t.correct_count, total: t.total });
+
+function retakeInfo(row: TestRow): RetakeInfo {
+  return { id: row.id, testNumber: row.test_number, attempt: row.attempt, pending: row.finished_at === null };
+}
+
+/**
+ * 채점이 끝난 시험의 커트라인을 봅니다 (#69, 12/2 대표 결정).
+ * - 커트라인 미만이고 다음 차 시험이 없으면: 같은 단어를 순서만 섞어 재시험(N+1차)을 만듭니다. 시험 날짜는 오늘이라
+ *   학생 '오늘의 시험'에 바로 뜨고, 그날 안 보면 다음 날 목록에서 빠집니다.
+ * - 통과했는데 아직 안 본 다음 차 시험이 있으면(종이 시험 결과를 고친 경우): 그 재시험을 지웁니다.
+ */
+async function settleCutoff(
+  db: D1Database,
+  test: TestRow,
+  now: Date,
+): Promise<{ passed: boolean | null; retake: RetakeInfo | null }> {
+  const passed = passedOf(cutoffOf(test));
+  if (passed === null || test.finished_at === null) return { passed, retake: null };
+  const rootId = test.retake_of ?? test.id;
+  const next = await getAttempt(db, rootId, test.attempt + 1);
+  if (passed) {
+    if (next && next.finished_at === null) {
+      await deletePendingTest(db, next.id);
+      return { passed, retake: null };
+    }
+    return { passed, retake: next && retakeInfo(next) };
+  }
+  if (next) return { passed, retake: retakeInfo(next) };
+  const items = shuffle(await listTestItems(db, test.id)).map((it) => ({ wordId: it.word_id, direction: it.direction }));
+  const made = await createPendingTest(db, {
+    studentId: test.student_id,
+    mode: test.mode,
+    direction: test.direction,
+    firstLetterHint: test.first_letter_hint === 1,
+    createdBy: null,
+    createdAt: isoSeconds(now),
+    testDate: todayKst(now),
+    passScore: test.pass_score,
+    retakeOf: rootId,
+    attempt: test.attempt + 1,
+    dayIds: (await listTestDays(db, [test.id])).map((d) => d.day_id),
+    items,
+  });
+  return { passed, retake: { id: made.id, testNumber: made.testNumber, attempt: test.attempt + 1, pending: true } };
 }
 
 /** 학생이 직접 본 시험(셀프 테스트)의 날짜·커트라인: 없음 */

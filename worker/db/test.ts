@@ -477,3 +477,21 @@ export async function listWordStats(
     }>();
   return results;
 }
+
+/** 처음 시험(root)의 N차 시험 (#69). 없으면 null */
+export async function getAttempt(db: D1Database, rootId: number, attempt: number): Promise<TestRow | null> {
+  return db
+    .prepare(`${TEST_WITH_COUNTS} WHERE t.retake_of = ? AND t.attempt = ?`)
+    .bind(rootId, attempt)
+    .first<TestRow>();
+}
+
+/** 처음 시험들의 재시험 전부 (#70 기록). 처음 시험 id 는 99개까지 */
+export async function listRetakes(db: D1Database, rootIds: number[]): Promise<TestRow[]> {
+  if (rootIds.length === 0) return [];
+  const { results } = await db
+    .prepare(`${TEST_WITH_COUNTS} WHERE t.retake_of IN (${rootIds.map(() => "?").join(", ")}) ORDER BY t.retake_of, t.attempt`)
+    .bind(...rootIds)
+    .all<TestRow>();
+  return results;
+}

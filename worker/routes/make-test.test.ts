@@ -59,7 +59,12 @@ describe("시험 만들기", () => {
 
   it("학생이 풀면 그 시험에 채점이 남고, 다음 스마트 출제에 틀린 단어가 모두 들어간다", async () => {
     const { db, guardian, student, kid, d1, d2 } = await setup();
-    const made = await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: guardian, body: make([d1, d2]) });
+    // 커트라인 0점: 재시험 없이 보기 (재시험은 아래 '커트라인과 재시험')
+    const made = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1, d2], { passScore: 0 }),
+    });
     const sheet = (await call(db, `/api/tests/${made.body.id}/sheet`, { cookie: student })).body;
     // 앞 10문제만 맞게 쓰고 나머지는 비움 → 20개 틀림
     const items = sheet.questions.map((q: { wordId: number; senses: { pos: string; meanings: string[] }[] }, i: number) => ({
@@ -144,5 +149,99 @@ describe("시험 만들기", () => {
     expect((await call(db, "/api/settings", { method: "PATCH", cookie: guardian, body: { questionCount: 40 } })).body).toEqual({
       questionCount: 40,
     });
+  });
+});
+
+describe("커트라인과 재시험 (#69)", () => {
+  type Q = { wordId: number; senses: { pos: string; meanings: string[] }[] };
+  /** 앞 right 문제만 맞게 쓰고 나머지는 비워 제출 */
+  async function solve(db: D1Database, cookie: string, testId: number, right: number) {
+    const sheet = (await call(db, `/api/tests/${testId}/sheet`, { cookie })).body;
+    const items = sheet.questions.map((q: Q, i: number) => ({
+      wordId: q.wordId,
+      direction: "en_ko",
+      answer: i < right ? { 명사: q.senses[0]!.meanings[0] } : {},
+    }));
+    return call(db, "/api/tests", {
+      method: "POST",
+      cookie,
+      body: { testId, mode: "full", direction: "en_ko", firstLetterHint: false, dayIds: sheet.dayIds, startedAt: "2026-11-24T04:50:00Z", items },
+    });
+  }
+
+  it("커트라인 미만이면 같은 단어로 재시험이 오늘의 시험에 생기고, 통과할 때까지 이어진다", async () => {
+    const { db, guardian, student, kid, d1 } = await setup();
+    const made = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1], { mode: "full", passScore: 80 }),
+    });
+    const firstWords = (await call(db, `/api/tests/${made.body.id}/sheet`, { cookie: student })).body.questions
+      .map((q: Q) => q.wordId)
+      .toSorted();
+
+    // 1차 15/20 = 75점 → 재시험 2차
+    const first = await solve(db, student, made.body.id, 15);
+    expect(first.body).toMatchObject({ passed: false, passScore: 80, attempt: 1, retake: { attempt: 2, pending: true } });
+    const today = (await call(db, `/api/tests?studentId=${kid.id}&pending=today`, { cookie: student })).body.tests;
+    expect(today).toHaveLength(1);
+    expect(today[0]).toMatchObject({ id: first.body.retake.id, attempt: 2, retakeOf: made.body.id, passScore: 80, testDate: "2026-11-24" });
+    const retakeWords = (await call(db, `/api/tests/${first.body.retake.id}/sheet`, { cookie: student })).body.questions
+      .map((q: Q) => q.wordId)
+      .toSorted();
+    expect(retakeWords).toEqual(firstWords);
+
+    // 2차 10/20 → 3차, 3차 16/20 = 80점 통과
+    const second = await solve(db, student, first.body.retake.id, 10);
+    expect(second.body).toMatchObject({ passed: false, attempt: 2, retake: { attempt: 3 } });
+    const third = await solve(db, student, second.body.retake.id, 16);
+    expect(third.body).toMatchObject({ passed: true, attempt: 3, retake: null });
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=today`, { cookie: student })).body.tests).toEqual([]);
+
+    // 지난 결과를 다시 열면 다음 재시험이 함께 보임
+    const opened = await call(db, `/api/tests/${made.body.id}`, { cookie: guardian });
+    expect(opened.body).toMatchObject({ passed: false, retake: { attempt: 2, pending: false } });
+  });
+
+  it("종이로 본 시험도 결과를 넣으면 재시험이 생기고, 고쳐서 통과하면 안 본 재시험은 지운다", async () => {
+    const { db, guardian, kid, d1 } = await setup();
+    const made = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1], { mode: "full", passScore: 90 }),
+    });
+    const failed = await call(db, `/api/tests/${made.body.id}/paper-result`, {
+      method: "PUT",
+      cookie: guardian,
+      body: { wrongPositions: [1, 2, 3] },
+    });
+    expect(failed.body).toMatchObject({ medium: "paper", passed: false, retake: { attempt: 2, pending: true } });
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=today`, { cookie: guardian })).body.tests).toHaveLength(1);
+
+    const fixed = await call(db, `/api/tests/${made.body.id}/paper-result`, {
+      method: "PUT",
+      cookie: guardian,
+      body: { wrongPositions: [1] },
+    });
+    expect(fixed.body).toMatchObject({ passed: true, retake: null });
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=today`, { cookie: guardian })).body.tests).toEqual([]);
+  });
+
+  it("커트라인이 없는 시험(셀프 테스트)은 재시험을 만들지 않는다", async () => {
+    const { db, student, kid, d1 } = await setup();
+    const sheet = await call(db, "/api/tests", {
+      method: "POST",
+      cookie: student,
+      body: {
+        mode: "full",
+        direction: "en_ko",
+        firstLetterHint: false,
+        dayIds: [d1],
+        startedAt: "2026-11-24T04:50:00Z",
+        items: [{ wordId: 1, direction: "en_ko", answer: {} }],
+      },
+    });
+    expect(sheet.body).toMatchObject({ passed: null, retake: null, passScore: null, testDate: null });
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=1`, { cookie: student })).body.tests).toEqual([]);
   });
 });
