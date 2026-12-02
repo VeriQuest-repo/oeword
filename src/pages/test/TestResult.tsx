@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { BackButton, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import { SpeakButton } from "../../components/SpeakButton";
-import { DIRECTION_LABELS, durationLabel, MODE_LABELS, type TestDetail, type TestItemResult } from "../../lib/test";
+import {
+  attemptLabel,
+  DIRECTION_LABELS,
+  durationLabel,
+  MODE_LABELS,
+  scoreOf,
+  type TestDetail,
+  type TestItemResult,
+} from "../../lib/test";
 import { PosTag } from "../study/StageCards";
 
 /** 시험 날짜·시각. 예: "11월 28일 (토) 오후 9:40" */
@@ -19,11 +27,14 @@ export function testDateLabel(iso: string): string {
 export default function TestResult({
   detail,
   onRetryWrong,
+  onRetake,
   onEditPaper,
   onBack,
   backLabel,
 }: {
   detail: TestDetail;
+  /** 커트라인을 넘지 못해 생긴 재시험 바로 보기 (#69, 학생 본인만) */
+  onRetake?: () => void;
   /** 틀린 단어만 다시 시험 (보호자가 아이 기록을 볼 때는 없음) */
   onRetryWrong?: () => void;
   /** 종이 시험 결과 고치기 (#16, 관리 권한) */
@@ -43,7 +54,7 @@ export default function TestResult({
       <div>
         <BackButton onClick={onBack}>{backLabel}</BackButton>
         <p className="text-base text-slate-500">
-          {detail.testNumber !== null && `${detail.testNumber}회 · `}
+          {detail.testNumber !== null && `${attemptLabel({ testNumber: detail.testNumber, attempt: detail.attempt })} · `}
           {paper && "종이 시험 · "}
           {testDateLabel(detail.createdAt)}
         </p>
@@ -61,6 +72,28 @@ export default function TestResult({
         </p>
         {detail.id === null && <p className="mt-1 text-base text-slate-500">보호자가 본 시험은 기록에 남지 않아요.</p>}
       </div>
+
+      {detail.passed !== null && detail.passScore !== null && (
+        <Panel className={detail.passed ? "bg-emerald-50 ring-2 ring-emerald-300" : "bg-amber-50 ring-2 ring-amber-300"}>
+          <p className="text-2xl font-bold text-slate-900">
+            {scoreOf(detail.correctCount, detail.total)}점 ·{" "}
+            <span className={detail.passed ? "text-emerald-700" : "text-amber-700"}>{detail.passed ? "통과!" : "재시험"}</span>
+          </p>
+          <p className="mt-1 text-base text-slate-700">
+            커트라인 {detail.passScore}점
+            {!detail.passed &&
+              detail.retake &&
+              (detail.retake.pending
+                ? ` · 같은 단어로 재시험(${detail.retake.attempt}차)이 오늘의 시험에 생겼어요.`
+                : ` · 재시험(${detail.retake.attempt}차)을 봤어요.`)}
+          </p>
+          {onRetake && detail.retake?.pending && (
+            <PrimaryButton type="button" onClick={onRetake} className="mt-4 w-full sm:w-auto">
+              재시험({detail.retake.attempt}차) 보기
+            </PrimaryButton>
+          )}
+        </Panel>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         {onRetryWrong && wrong.length > 0 && (

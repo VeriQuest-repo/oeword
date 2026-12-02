@@ -80,6 +80,19 @@ export interface TestDetail extends TestAssignment {
   correctCount: number;
   total: number;
   items: TestItemResult[];
+  /** 커트라인 통과 여부 (#69). 커트라인이 없으면 null */
+  passed: boolean | null;
+  /** 커트라인을 넘지 못해 생긴 다음 재시험 (#69). 없으면 null */
+  retake: RetakeInfo | null;
+}
+
+/** 재시험 한 개 (#69) */
+export interface RetakeInfo {
+  id: number;
+  testNumber: number;
+  attempt: number;
+  /** 아직 안 봤으면 true */
+  pending: boolean;
 }
 
 /** 보호자가 낸 시험의 날짜·커트라인·재시험 정보 (#68, #69). 학생이 직접 본 시험(셀프 테스트)은 testDate·passScore 가 null 입니다. */

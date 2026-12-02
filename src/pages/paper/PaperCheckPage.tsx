@@ -84,6 +84,10 @@ export default function PaperCheckPage({
         <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-base text-emerald-800">
           {saved.testNumber}회를 저장했어요. {saved.total}문제 중 {saved.correctCount}개 맞음
           {saved.total - saved.correctCount > 0 && ` · 틀린 단어 ${saved.total - saved.correctCount}개는 다시 볼 단어에 들어가요.`}
+          {saved.passed === true && ` · 커트라인 ${saved.passScore}점 통과!`}
+          {saved.passed === false &&
+            saved.retake?.pending &&
+            ` · 커트라인 ${saved.passScore}점에 못 미쳐 재시험(${saved.retake.attempt}차)을 학생 화면으로 보냈어요.`}
         </p>
       )}
       <ErrorText message={error} />

@@ -111,6 +111,25 @@ export default function TestPage({
     }
   }
 
+  /** 만들어 보낸 시험(재시험 포함)을 열어 바로 시작합니다. */
+  async function startAssigned(testId: number) {
+    setError(null);
+    try {
+      const sheet = await api.testSheet(testId);
+      begin({
+        testId: sheet.id,
+        testNumber: sheet.testNumber,
+        mode: sheet.mode,
+        direction: sheet.direction,
+        firstLetterHint: sheet.firstLetterHint,
+        dayIds: sheet.dayIds,
+        questions: sheet.questions,
+      });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
   async function openTest(testId: number) {
     setError(null);
     try {
@@ -141,7 +160,8 @@ export default function TestPage({
     return (
       <TestResult
         detail={detail}
-        onRetryWrong={own ? () => begin(retryPlan(detail)) : undefined}
+        onRetryWrong={own && !detail.retake?.pending ? () => begin(retryPlan(detail)) : undefined}
+        onRetake={own && member.role === "student" && detail.retake ? () => startAssigned(detail.retake!.id) : undefined}
         onEditPaper={detail.medium === "paper" && detail.id !== null && onEditPaper ? () => onEditPaper(detail.id!) : undefined}
         onBack={() => setStep({ kind: "home" })}
         backLabel={step.fromHistory ? "지난 시험" : "시험"}

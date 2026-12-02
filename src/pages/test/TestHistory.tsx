@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ErrorText, Panel } from "../../components/ui";
-import { DIRECTION_LABELS, MODE_LABELS, type TestSummary } from "../../lib/test";
+import { attemptLabel, DIRECTION_LABELS, MODE_LABELS, type TestSummary } from "../../lib/test";
 import { testDateLabel } from "./TestResult";
 
 // 지난 시험 (#11): 날짜·범위·점수. 누르면 결과를 다시 엽니다.
@@ -61,7 +61,7 @@ export default function TestHistory({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-semibold text-slate-800">
-                      {t.testNumber}회 · {testDateLabel(t.createdAt)}
+                      {attemptLabel(t)} · {testDateLabel(t.createdAt)}
                     </span>
                     <span className="block break-words text-sm text-slate-500">
                       {t.dayLabels.join(" · ") || "범위 없음"} · {DIRECTION_LABELS[t.direction]}
