@@ -9,10 +9,13 @@ export default function TestHistory({
   studentId,
   title,
   refreshKey,
+  kind,
   onOpen,
 }: {
   studentId: number;
   title: string;
+  /** assigned: 보호자가 낸 시험(재시험 포함), self: 셀프 테스트 (#71) */
+  kind: "assigned" | "self";
   /** 바뀌면 목록을 다시 불러옵니다 (새 시험을 본 뒤) */
   refreshKey: number;
   onOpen: (testId: number) => void;
@@ -38,7 +41,10 @@ export default function TestHistory({
     };
   }, [key]);
 
-  const tests = loaded?.key === key ? loaded.tests : null;
+  const tests =
+    loaded?.key === key
+      ? loaded.tests.filter((t) => (kind === "assigned" ? t.testDate !== null : t.testDate === null))
+      : null;
 
   return (
     <Panel>
@@ -47,7 +53,7 @@ export default function TestHistory({
       {tests === null ? (
         !error && <p className="text-base text-slate-400">불러오는 중…</p>
       ) : tests.length === 0 ? (
-        <p className="text-base text-slate-600">아직 본 시험이 없어요.</p>
+        <p className="text-base text-slate-600">{kind === "assigned" ? "아직 본 시험이 없어요." : "아직 본 셀프 테스트가 없어요."}</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {tests.map((t) => {

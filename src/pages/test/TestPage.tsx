@@ -39,12 +39,17 @@ export function retryPlan(detail: TestDetail): TestPlan {
   };
 }
 
-// 시험 메뉴 (#10, #11, #12, #14): 보던 시험 · 오늘 시험 · 다시 볼 단어 · 새 시험 고르기 · 지난 시험 → 시험 → 한꺼번에 채점 → 결과
+// 시험 메뉴 두 개 (#71)
+// - 시험(assigned): 보던 시험 · 오늘의 시험(보호자가 낸 시험·재시험) · 이전 시험
+// - 셀프 테스트(self): 보던 시험 · 다시 볼 단어 · 새 시험 고르기 · 지난 셀프 테스트
+// → 시험 → 한꺼번에 채점 → 결과. 셀프 테스트 결과도 기록·다시 볼 단어·스마트 출제에 똑같이 반영됩니다.
 export default function TestPage({
+  section,
   member,
   members,
   onEditPaper,
 }: {
+  section: "assigned" | "self";
   member: MemberSummary;
   members: MemberSummary[];
   /** 종이 시험 결과 고치기 (#16, 관리 권한이 있을 때만) */
@@ -164,24 +169,34 @@ export default function TestPage({
         onRetake={own && member.role === "student" && detail.retake ? () => startAssigned(detail.retake!.id) : undefined}
         onEditPaper={detail.medium === "paper" && detail.id !== null && onEditPaper ? () => onEditPaper(detail.id!) : undefined}
         onBack={() => setStep({ kind: "home" })}
-        backLabel={step.fromHistory ? "지난 시험" : "시험"}
+        backLabel={section === "assigned" ? "시험" : "셀프 테스트"}
       />
     );
   }
 
+  const kidName = students.find((st) => st.id === historyOf)?.name ?? "학생";
+  // 보던 시험은 그 시험의 메뉴에서만 보여 줍니다 (보호자가 낸 시험은 testId 가 있음).
+  const resumable = saved && (saved.plan.testId !== undefined) === (section === "assigned") ? saved : null;
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">시험</h1>
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{section === "assigned" ? "시험" : "셀프 테스트"}</h1>
+        {section === "self" && (
+          <p className="mt-2 text-base text-slate-600">
+            혼자 범위를 골라 시험 보며 대비해요. 결과는 다시 볼 단어와 스마트 출제에 반영돼요.
+          </p>
+        )}
+      </div>
       <ErrorText message={error} />
-      {saved && (
+      {resumable && (
         <Panel className="ring-2 ring-indigo-200">
           <h2 className="text-lg font-semibold text-slate-800">보던 시험이 있어요</h2>
           <p className="mt-1 text-base text-slate-600">
-            {saved.plan.questions.length}문제 중{" "}
-            {saved.plan.questions.filter((q) => !isBlank(saved.answers[q.wordId])).length}문제에 답했어요.
+            {resumable.plan.questions.length}문제 중{" "}
+            {resumable.plan.questions.filter((q) => !isBlank(resumable.answers[q.wordId])).length}문제에 답했어요.
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <PrimaryButton type="button" onClick={() => setStep({ kind: "test", draft: saved })}>
+            <PrimaryButton type="button" onClick={() => setStep({ kind: "test", draft: resumable })}>
               이어서 보기
             </PrimaryButton>
             <OutlineButton onClick={quit} className="min-h-14">
@@ -190,11 +205,16 @@ export default function TestPage({
           </div>
         </Panel>
       )}
-      {member.role === "student" && <AssignedTests studentId={member.id} refreshKey={refreshKey} onStart={begin} />}
-      {member.role === "student" && (
+      {section === "assigned" && member.role === "student" && (
+        <AssignedTests studentId={member.id} refreshKey={refreshKey} onStart={begin} />
+      )}
+      {section === "assigned" && member.role === "student" && (
+        <p className="text-base text-slate-500">혼자 연습하려면 "셀프 테스트" 메뉴에서 범위를 골라 시험을 봐요.</p>
+      )}
+      {section === "self" && member.role === "student" && (
         <ReviewPanel studentId={member.id} canTake title="다시 볼 단어" refreshKey={refreshKey} onStart={begin} />
       )}
-      <TestPicker member={member} onStart={begin} />
+      {section === "self" && <TestPicker member={member} onStart={begin} />}
       {member.role !== "student" && students.length > 1 && (
         <Panel>
           <h2 className="mb-3 text-lg font-semibold text-slate-800">누구의 시험을 볼까요?</h2>
@@ -210,20 +230,19 @@ export default function TestPage({
       {historyOf !== null && (
         <TestHistory
           studentId={historyOf}
+          kind={section}
           title={
-            member.role === "student"
-              ? "지난 시험"
-              : `${students.find((st) => st.id === historyOf)?.name ?? "학생"}의 지난 시험`
+            (member.role === "student" ? "" : `${kidName}의 `) + (section === "assigned" ? "이전 시험" : "지난 셀프 테스트")
           }
           refreshKey={refreshKey}
           onOpen={openTest}
         />
       )}
-      {member.role !== "student" && historyOf !== null && (
+      {section === "self" && member.role !== "student" && historyOf !== null && (
         <ReviewPanel
           studentId={historyOf}
           canTake={false}
-          title={`${students.find((st) => st.id === historyOf)?.name ?? "학생"}의 다시 볼 단어`}
+          title={`${kidName}의 다시 볼 단어`}
           refreshKey={refreshKey}
           onStart={begin}
         />

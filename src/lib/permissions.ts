@@ -11,7 +11,7 @@ export function canManage(role: MemberRole, manageMode: ManageMode): boolean {
   return manageMode === "guardian" ? role === "guardian" : role === "student";
 }
 
-export type MenuKey = "home" | "study" | "test" | "books" | "make-test" | "paper-check" | "records" | "settings";
+export type MenuKey = "home" | "study" | "test" | "self-test" | "books" | "make-test" | "paper-check" | "records" | "settings";
 
 export interface MenuItem {
   key: MenuKey;
@@ -21,6 +21,8 @@ export interface MenuItem {
 const HOME: MenuItem = { key: "home", label: "홈" };
 const STUDY: MenuItem = { key: "study", label: "외우기" };
 const TEST: MenuItem = { key: "test", label: "시험" };
+/** 학생이 혼자 범위를 골라 보는 시험과 다시 볼 단어 (#71). 보호자가 낸 시험은 '시험' 메뉴 */
+const SELF_TEST: MenuItem = { key: "self-test", label: "셀프 테스트" };
 const BOOKS: MenuItem = { key: "books", label: "단어장" };
 const MAKE_TEST: MenuItem = { key: "make-test", label: "시험 만들기" };
 const PAPER_CHECK: MenuItem = { key: "paper-check", label: "종이 시험 체크" };
@@ -29,13 +31,15 @@ const SETTINGS: MenuItem = { key: "settings", label: "설정" };
 
 /**
  * 구성원에게 보이는 메뉴 (노션 기획 4장 "화면 표시는 보호자 / 학생").
- * - 학생: 홈·외우기·시험. 관리 권한이 있으면(혼자 관리) 관리 메뉴도 보입니다.
+ * - 학생: 홈·외우기·시험·셀프 테스트. 관리 권한이 있으면(혼자 관리) 관리 메뉴도 보입니다.
  * - 보호자: 관리 권한이 있으면(보호자 관리) 전체 메뉴, 없으면(혼자 관리) 홈·기록만 보입니다.
  */
 export function menuFor(role: MemberRole, manageMode: ManageMode): MenuItem[] {
   const manage = canManage(role, manageMode);
   if (role === "student") {
-    return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS] : [HOME, STUDY, TEST];
+    return manage
+      ? [HOME, STUDY, TEST, SELF_TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS]
+      : [HOME, STUDY, TEST, SELF_TEST];
   }
-  return manage ? [HOME, STUDY, TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS] : [HOME, RECORDS];
+  return manage ? [HOME, STUDY, TEST, SELF_TEST, BOOKS, MAKE_TEST, PAPER_CHECK, RECORDS, SETTINGS] : [HOME, RECORDS];
 }

@@ -16,7 +16,9 @@ ALTER TABLE test ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1 CHECK (attempt >=
 ALTER TABLE test ADD COLUMN printed_at TEXT;
 
 -- 이미 만들어 둔 시험은 만든 날을 시험 날짜로 둡니다 (아직 안 본 시험, 종이 시험).
-UPDATE test SET test_date = date(created_at, '+9 hours') WHERE finished_at IS NULL OR medium = 'paper';
+-- 보호자가 만들어 낸 시험(만든 사람이 학생 본인이 아님)도 '시험' 메뉴의 이전 시험으로 가도록 날짜를 채웁니다 (#71).
+UPDATE test SET test_date = date(created_at, '+9 hours')
+WHERE finished_at IS NULL OR medium = 'paper' OR (created_by IS NOT NULL AND created_by <> student_id);
 -- 이미 만든 종이 시험은 출력한 것으로 봅니다.
 UPDATE test SET printed_at = created_at WHERE medium = 'paper';
 

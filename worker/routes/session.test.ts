@@ -189,7 +189,7 @@ describe("로그인", () => {
 });
 
 describe("누가 쓰나요?", () => {
-  it("학생을 고르면 홈·외우기·시험 메뉴, 관리 권한 없음", async () => {
+  it("학생을 고르면 홈·외우기·시험·셀프 테스트 메뉴, 관리 권한 없음", async () => {
     const { db } = createTestDb();
     const { kid } = await familyWithPassword(db);
     const cookie = await loggedIn(db);
@@ -198,7 +198,7 @@ describe("누가 쓰나요?", () => {
       request("/api/session/member", { method: "PUT", body: { memberId: kid.id }, cookie }),
     );
     expect(body).toMatchObject({ state: "ready", member: { name: "첫째", role: "student" }, canManage: false });
-    expect(body.state === "ready" && body.menu.map((m) => m.label)).toEqual(["홈", "외우기", "시험"]);
+    expect(body.state === "ready" && body.menu.map((m) => m.label)).toEqual(["홈", "외우기", "시험", "셀프 테스트"]);
 
     // 새로고침해도 고른 구성원이 유지된다
     expect((await call(db, request("/api/session", { cookie }))).body).toMatchObject({
@@ -216,7 +216,7 @@ describe("누가 쓰나요?", () => {
       request("/api/session/member", { method: "PUT", body: { memberId: mom.id }, cookie }),
     );
     expect(body).toMatchObject({ state: "ready", canManage: true });
-    expect(body.state === "ready" && body.menu).toHaveLength(8);
+    expect(body.state === "ready" && body.menu).toHaveLength(9);
 
     await updateSettings(db, family.id, { manageMode: "self" });
     expect((await call(db, request("/api/session", { cookie }))).body).toMatchObject({
