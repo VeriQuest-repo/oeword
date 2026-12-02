@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ConfirmButton, ErrorText, Panel, PrimaryButton } from "../../components/ui";
 import { type BookDetail, type BookSummary, dayLabel } from "../../lib/books";
-import { addDays, type LessonView, rangeLabel, relativeDateLabel, type ScheduleView } from "../../lib/schedule";
+import { type LessonView, rangeLabel, relativeDateLabel, type ScheduleView, todayKst } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
-import { type MadeTest, QUESTION_COUNTS, type QuestionCount, type TestMedium } from "../../lib/smart";
+import { DEFAULT_PASS_SCORE, type MadeTest, QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
 import { DIRECTION_LABELS, type TestDirection, type TestSummary } from "../../lib/test";
 import { testLine } from "../test/AssignedTests";
 
@@ -30,7 +30,8 @@ export function countsLabel(counts: NonNullable<MadeTest["counts"]>): string {
 /** 수업 범위 중 단어장에 있는 Day 들 */
 const dayIdsOf = (lesson: LessonView) => lesson.days.flatMap((d) => (d.dayId === null ? [] : [d.dayId]));
 
-// 시험 만들기 (#14): 학생 → 범위(학원 일정으로 자동 제안, Day 직접 선택) → 문제 수(스마트 30·40·50 / 전체) → 형식 → 화면 시험으로 보내기
+// 시험 만들기 (#14, #68): 학생 → 시험 날짜·커트라인 → 범위(학원 일정으로 자동 제안, Day 직접 선택) → 문제 수(전체 / 스마트 30·40·50)
+// → 형식 → 학생 화면으로 보내기 (필요하면 시험지도 출력). 모든 시험은 학생 화면으로 갑니다 (12/2 대표 결정).
 export default function MakeTestPage({
   members,
   onPrint,
@@ -116,20 +117,23 @@ function MakeTestForm({
     ? [...(schedule.todayLesson ? [schedule.todayLesson] : []), ...schedule.upcoming.slice(0, 1)]
     : [];
   const first = schedule?.upcoming[0] ?? schedule?.todayLesson ?? null;
-  // 학원 가기 전날은 전체 시험 (노션 기획 4장)
-  const tomorrowLesson = schedule && schedule.upcoming[0]?.date === addDays(schedule.today, 1);
+  const [now] = useState(() => todayKst(new Date()));
+  const today = schedule?.today ?? now;
 
   const [bookId, setBookId] = useState<number | null>(
     schedule?.bookId ?? (books.length === 1 ? books[0]!.id : null),
   );
   const [detail, setDetail] = useState<BookDetail | null>(null);
   const [picked, setPicked] = useState<number[]>(first ? dayIdsOf(first) : []);
-  const [amount, setAmount] = useState<Amount>(tomorrowLesson ? { mode: "full" } : { mode: "smart", count: defaultCount });
-  const [direction, setDirection] = useState<TestDirection>("en_ko");
+  // 기본값 (12/2 대표 결정): 시험 날짜 오늘, 커트라인 80점, 문제 수 전체, 형식 한→영
+  const [testDate, setTestDate] = useState(today);
+  const [passScore, setPassScore] = useState(DEFAULT_PASS_SCORE);
+  const [amount, setAmount] = useState<Amount>({ mode: "full" });
+  const [direction, setDirection] = useState<TestDirection>("ko_en");
   const [hint, setHint] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [made, setMade] = useState<(MadeTest & { medium: TestMedium }) | null>(null);
+  const [made, setMade] = useState<(MadeTest & { testDate: string }) | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -160,7 +164,7 @@ function MakeTestForm({
     setPicked((list) => (list.includes(dayId) ? list.filter((id) => id !== dayId) : [...list, dayId]));
   }
 
-  async function make(medium: TestMedium) {
+  async function make(print: boolean) {
     setBusy(true);
     setError(null);
     setMade(null);
@@ -170,12 +174,13 @@ function MakeTestForm({
         count: amount.mode === "smart" ? amount.count : defaultCount,
         direction,
         firstLetterHint: direction !== "en_ko" && hint,
-        medium,
+        testDate,
+        passScore,
         dayIds: picked,
       });
-      setMade({ ...result, medium });
+      setMade({ ...result, testDate });
       setRefreshKey((n) => n + 1);
-      if (medium === "paper") onPrint?.(result.id);
+      if (print) onPrint?.(result.id);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -185,6 +190,43 @@ function MakeTestForm({
 
   return (
     <div className="space-y-6">
+      <Panel>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <label htmlFor="test-date" className="mb-3 block text-lg font-semibold text-slate-800">
+              시험 날짜
+            </label>
+            <input
+              id="test-date"
+              type="date"
+              value={testDate}
+              onChange={(e) => e.target.value && setTestDate(e.target.value)}
+              className="min-h-14 w-full rounded-2xl border border-slate-300 bg-white px-4 text-lg text-slate-900 focus:border-indigo-500 focus:outline-none sm:max-w-xs"
+            />
+            <p className="mt-2 text-base text-slate-500">
+              {testDate === today ? "오늘 바로" : `${relativeDateLabel(testDate, today)}에`} {student.name}의 오늘의 시험에 떠요
+            </p>
+          </div>
+          <div>
+            <label htmlFor="pass-score" className="mb-3 flex items-baseline justify-between text-lg font-semibold text-slate-800">
+              커트라인
+              <span className="text-2xl font-bold text-indigo-700">{passScore}점</span>
+            </label>
+            <input
+              id="pass-score"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={passScore}
+              onChange={(e) => setPassScore(Number(e.target.value))}
+              className="h-12 w-full accent-indigo-600"
+            />
+            <p className="mt-1 text-base text-slate-500">넘지 못하면 같은 단어로 재시험을 봐요</p>
+          </div>
+        </div>
+      </Panel>
+
       <Panel>
         <h2 className="mb-3 text-lg font-semibold text-slate-800">시험 범위</h2>
         {suggestions.length > 0 ? (
@@ -251,6 +293,10 @@ function MakeTestForm({
           스마트 출제는 틀린 단어를 모두 넣고, 남은 자리를 처음 보는 단어와 오래 안 본 맞힌 단어로 채워요.
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <ChoiceButton selected={amount.mode === "full"} onClick={() => setAmount({ mode: "full" })}>
+            <span className="block">전체</span>
+            <span className="block text-sm font-normal opacity-80">{picked.length > 0 ? `약 ${wordCount}문제` : "범위 전부"}</span>
+          </ChoiceButton>
           {QUESTION_COUNTS.map((n) => (
             <ChoiceButton
               key={n}
@@ -260,14 +306,7 @@ function MakeTestForm({
               <span className="block">스마트 {n}문제</span>
             </ChoiceButton>
           ))}
-          <ChoiceButton selected={amount.mode === "full"} onClick={() => setAmount({ mode: "full" })}>
-            <span className="block">전체</span>
-            <span className="block text-sm font-normal opacity-80">{picked.length > 0 ? `약 ${wordCount}문제` : "범위 전부"}</span>
-          </ChoiceButton>
         </div>
-        {tomorrowLesson && (
-          <p className="mt-3 text-base text-indigo-700">내일 학원 가는 날이라 전체 시험을 골라 두었어요.</p>
-        )}
       </Panel>
 
       <Panel>
@@ -296,7 +335,7 @@ function MakeTestForm({
       <ErrorText message={error} />
       {made && (
         <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-base text-emerald-800">
-          {made.testNumber}회 시험을 {made.medium === "screen" ? `${student.name}에게 보냈어요` : "만들었어요"}. {made.total}문제
+          {made.testNumber}회 시험을 {student.name}에게 보냈어요 ({relativeDateLabel(made.testDate, today)}). {made.total}문제
           {made.counts && ` (${countsLabel(made.counts)})`}
         </p>
       )}
@@ -306,18 +345,18 @@ function MakeTestForm({
           <button
             type="button"
             disabled={picked.length === 0 || busy}
-            onClick={() => make("paper")}
+            onClick={() => make(true)}
             className="min-h-14 rounded-2xl border-2 border-indigo-600 bg-white px-6 text-lg font-semibold text-indigo-700 hover:bg-indigo-50 disabled:border-indigo-200 disabled:text-indigo-300"
           >
-            시험지 출력
+            보내고 시험지 출력
           </button>
         )}
-        <PrimaryButton type="button" disabled={picked.length === 0 || busy} onClick={() => make("screen")}>
-          {busy ? "만드는 중…" : picked.length === 0 ? "Day를 골라 주세요" : "화면 시험으로 보내기"}
+        <PrimaryButton type="button" disabled={picked.length === 0 || busy} onClick={() => make(false)}>
+          {busy ? "만드는 중…" : picked.length === 0 ? "Day를 골라 주세요" : "학생 화면으로 보내기"}
         </PrimaryButton>
       </div>
 
-      <PendingTests studentId={student.id} studentName={student.name} refreshKey={refreshKey}
+      <PendingTests studentId={student.id} studentName={student.name} refreshKey={refreshKey} today={today}
         onPrint={onPrint}
         onCheckPaper={onCheckPaper}
       />
@@ -330,12 +369,14 @@ function PendingTests({
   studentId,
   studentName,
   refreshKey,
+  today,
   onPrint,
   onCheckPaper,
 }: {
   studentId: number;
   studentName: string;
   refreshKey: number;
+  today: string;
   onPrint?: (testId: number) => void;
   onCheckPaper?: (testId: number) => void;
 }) {
@@ -379,9 +420,11 @@ function PendingTests({
         {tests.map((t) => (
           <li key={t.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="min-w-0 text-base text-slate-800">
-              <span className="mr-2 inline-block rounded-lg bg-slate-100 px-2 py-0.5 text-sm text-slate-600">
-                {t.medium === "screen" ? "화면" : "종이"}
-              </span>
+              {t.testDate && (
+                <span className="mr-2 inline-block rounded-lg bg-slate-100 px-2 py-0.5 text-sm text-slate-600">
+                  {relativeDateLabel(t.testDate, today)}
+                </span>
+              )}
               {testLine(t)}
             </span>
             <span className="flex shrink-0 gap-1">
@@ -394,13 +437,13 @@ function PendingTests({
                   시험지
                 </button>
               )}
-              {onCheckPaper && t.medium === "paper" && (
+              {onCheckPaper && (
                 <button
                   type="button"
                   onClick={() => onCheckPaper(t.id)}
                   className="min-h-12 rounded-2xl px-4 text-base font-medium text-indigo-700 hover:bg-indigo-50"
                 >
-                  결과 체크
+                  결과 입력
                 </button>
               )}
               <ConfirmButton label="지우기" confirmLabel="정말 지우기" onConfirm={() => remove(t.id)} />

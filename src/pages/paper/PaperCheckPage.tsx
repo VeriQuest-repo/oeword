@@ -33,8 +33,9 @@ export default function PaperCheckPage({
     setError(null);
     try {
       const detail = await api.test(testId);
-      if (detail.medium !== "paper") {
-        setError(`${detail.testNumber}회는 화면 시험이에요. 화면 시험은 학생이 화면에서 풀면 바로 채점돼요.`);
+      // 아직 안 본 시험은 화면으로 보낸 것도 종이로 봤으면 결과를 넣을 수 있어요 (#68).
+      if (detail.medium !== "paper" && detail.finishedAt !== null) {
+        setError(`${detail.testNumber}회는 학생이 화면에서 푼 시험이라 결과를 고칠 수 없어요.`);
         return;
       }
       if (detail.studentId !== null) setStudentId(detail.studentId);

@@ -15,8 +15,10 @@ async function setup(options: { manageMode?: "guardian" | "self" } = {}) {
   const made = await call(db, `/api/students/${ctx.kid.id}/tests`, {
     method: "POST",
     cookie: manager,
-    body: { mode: "full", direction: "en_ko", firstLetterHint: false, medium: "paper", dayIds: [d1] },
+    body: { mode: "full", direction: "en_ko", firstLetterHint: false, testDate: "2026-11-24", passScore: 80, dayIds: [d1] },
   });
+  // 모든 시험은 화면으로 보내고, 출력해서 종이로 본 시험은 결과를 입력합니다 (#68)
+  await call(db, `/api/tests/${made.body.id}/printed`, { method: "POST", cookie: manager });
   return { db, ...ctx, manager, d1, testId: made.body.id as number, testNumber: made.body.testNumber as number };
 }
 
@@ -36,7 +38,8 @@ describe("종이 시험 결과 체크", () => {
     const { db, guardian, kid, testId, testNumber } = await setup();
     const found = await call(db, `/api/tests?studentId=${kid.id}&number=${testNumber}`, { cookie: guardian });
     expect(found.body.tests).toHaveLength(1);
-    expect(found.body.tests[0]).toMatchObject({ id: testId, medium: "paper", finishedAt: null });
+    expect(found.body.tests[0]).toMatchObject({ id: testId, medium: "screen", finishedAt: null });
+    expect((await call(db, `/api/tests?studentId=${kid.id}&pending=paper`, { cookie: guardian })).body.tests).toHaveLength(1);
     expect((await call(db, `/api/tests?studentId=${kid.id}&number=99`, { cookie: guardian })).body.tests).toEqual([]);
 
     const texts = await wordsByPosition(db, guardian, testId);
@@ -80,7 +83,7 @@ describe("종이 시험 결과 체크", () => {
     expect(await reviewTexts(db, guardian, kid.id)).toEqual([]);
   });
 
-  it("관리 권한이 없으면 저장할 수 없고, 화면 시험·없는 번호는 막는다", async () => {
+  it("관리 권한이 없으면 저장할 수 없고, 학생이 화면에서 푼 시험·없는 번호는 막는다", async () => {
     const { db, guardian, student, kid, d1, testId } = await setup();
     const denied = await call(db, `/api/tests/${testId}/paper-result`, { method: "PUT", cookie: student, body: { wrongPositions: [] } });
     expect(denied.status).toBe(403);
@@ -93,8 +96,23 @@ describe("종이 시험 결과 체크", () => {
     const screen = await call(db, `/api/students/${kid.id}/tests`, {
       method: "POST",
       cookie: guardian,
-      body: { mode: "full", direction: "en_ko", firstLetterHint: false, medium: "screen", dayIds: [d1] },
+      body: { mode: "full", direction: "en_ko", firstLetterHint: false, testDate: "2026-11-24", dayIds: [d1] },
     });
+    const sheet = (await call(db, `/api/tests/${screen.body.id}/sheet`, { cookie: student })).body;
+    const solved = await call(db, "/api/tests", {
+      method: "POST",
+      cookie: student,
+      body: {
+        testId: screen.body.id,
+        mode: "full",
+        direction: "en_ko",
+        firstLetterHint: false,
+        dayIds: [d1],
+        startedAt: "2026-11-24T04:50:00Z",
+        items: sheet.questions.map((q: { wordId: number }) => ({ wordId: q.wordId, direction: "en_ko", answer: {} })),
+      },
+    });
+    expect(solved.status).toBe(201);
     const res = await call(db, `/api/tests/${screen.body.id}/paper-result`, { method: "PUT", cookie: guardian, body: { wrongPositions: [] } });
     expect(res.status).toBe(409);
   });

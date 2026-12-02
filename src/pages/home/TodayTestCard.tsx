@@ -8,7 +8,7 @@ export default function TodayTestCard({ studentId, onOpen }: { studentId: number
   return (
     <section className="rounded-2xl bg-white p-5 ring-2 ring-indigo-200">
       <h2 className="text-lg font-semibold text-slate-800">
-        오늘 시험 <span className="text-indigo-700">{tests.length}개</span>
+        오늘의 시험 <span className="text-indigo-700">{tests.length}개</span>
       </h2>
       <ul className="mt-1 space-y-1 text-base text-slate-600">
         {tests.map((t) => (

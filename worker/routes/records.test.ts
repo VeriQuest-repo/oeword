@@ -45,7 +45,7 @@ describe("공부 기록", () => {
     const paper = await call(db, `/api/students/${kid.id}/tests`, {
       method: "POST",
       cookie: guardian,
-      body: { mode: "full", direction: "en_ko", firstLetterHint: false, medium: "paper", dayIds: [d1] },
+      body: { mode: "full", direction: "en_ko", firstLetterHint: false, testDate: "2026-11-24", dayIds: [d1] },
     });
     const sheet = await call(db, `/api/tests/${paper.body.id}/sheet`, { cookie: guardian });
     const secondWord = sheet.body.questions[1].text as string;

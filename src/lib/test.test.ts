@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { checkSubmitInput, decodeAnswer, durationLabel, encodeAnswer, firstLetter, gradeItem, isBlank } from "./test";
+import {
+  attemptLabel,
+  checkSubmitInput,
+  decodeAnswer,
+  durationLabel,
+  encodeAnswer,
+  firstLetter,
+  gradeItem,
+  isBlank,
+  passedOf,
+  scoreOf,
+} from "./test";
 
 const NOW = new Date("2026-11-28T12:00:00Z");
 const card = {
@@ -93,5 +104,22 @@ describe("checkSubmitInput", () => {
       items: [...base.items, { wordId: 6, direction: "ko_en", answer: "gift" }],
     };
     expect(checkSubmitInput(mixed, NOW).ok).toBe(true);
+  });
+});
+
+describe("점수·커트라인 (#68)", () => {
+  it("100점 만점으로 반올림", () => {
+    expect(scoreOf(24, 30)).toBe(80);
+    expect(scoreOf(2, 3)).toBe(67);
+    expect(scoreOf(0, 0)).toBe(0);
+  });
+  it("커트라인 이상이면 통과, 커트라인이 없으면 null", () => {
+    expect(passedOf({ passScore: 80, correctCount: 24, total: 30 })).toBe(true);
+    expect(passedOf({ passScore: 80, correctCount: 23, total: 30 })).toBe(false);
+    expect(passedOf({ passScore: null, correctCount: 0, total: 30 })).toBeNull();
+  });
+  it("시험 이름: 재시험이면 몇 차인지 붙인다", () => {
+    expect(attemptLabel({ testNumber: 12, attempt: 1 })).toBe("12회");
+    expect(attemptLabel({ testNumber: 14, attempt: 2 })).toBe("14회 재시험(2차)");
   });
 });

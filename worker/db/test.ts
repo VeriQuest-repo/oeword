@@ -71,18 +71,25 @@ export async function createPendingTest(
     studentId: number;
     mode: TestMode;
     direction: TestDirection;
-    medium: "screen" | "paper";
     firstLetterHint: boolean;
-    createdBy: number;
+    createdBy: number | null;
     createdAt: string;
+    /** 학생 화면에 뜨는 날 (한국 시간 YYYY-MM-DD) */
+    testDate: string;
+    passScore: number | null;
+    /** 재시험이면 처음 시험 id 와 몇 차인지 (#69) */
+    retakeOf?: number;
+    attempt?: number;
     dayIds: number[];
     items: { wordId: number; direction: ItemDirection }[];
   },
 ): Promise<{ id: number; testNumber: number }> {
+  // 모든 시험은 학생 화면으로 보냅니다 (12/2 대표 결정). 출력해서 종이로 보면 결과 입력 때 medium 을 paper 로 바꿉니다.
   const row = await db
     .prepare(
-      `INSERT INTO test (student_id, test_number, mode, direction, medium, first_letter_hint, created_by, created_at)
-       SELECT ?, coalesce(max(test_number), 0) + 1, ?, ?, ?, ?, ?, ?
+      `INSERT INTO test (student_id, test_number, mode, direction, medium, first_letter_hint, created_by, created_at,
+         test_date, pass_score, retake_of, attempt)
+       SELECT ?, coalesce(max(test_number), 0) + 1, ?, ?, 'screen', ?, ?, ?, ?, ?, ?, ?
        FROM test WHERE student_id = ?
        RETURNING id, test_number`,
     )
@@ -90,10 +97,13 @@ export async function createPendingTest(
       input.studentId,
       input.mode,
       input.direction,
-      input.medium,
       input.firstLetterHint ? 1 : 0,
       input.createdBy,
       input.createdAt,
+      input.testDate,
+      input.passScore,
+      input.retakeOf ?? null,
+      input.attempt ?? 1,
       input.studentId,
     )
     .first<{ id: number; test_number: number }>();
@@ -157,7 +167,10 @@ export async function savePaperResult(
   const wrong = input.items.filter((it) => !it.isCorrect).map((it) => it.position);
   if (input.finishedAt === null) {
     statements.push(
-      db.prepare("UPDATE test SET finished_at = ? WHERE id = ? AND finished_at IS NULL").bind(input.checkedAt, input.testId),
+      // 화면으로 보낸 시험을 종이로 봤으면 여기서 종이 시험이 됩니다 (#68).
+      db
+        .prepare("UPDATE test SET finished_at = ?, medium = 'paper' WHERE id = ? AND finished_at IS NULL")
+        .bind(input.checkedAt, input.testId),
       db.prepare("UPDATE test_item SET is_correct = 1 WHERE test_id = ?").bind(input.testId),
       ...inUpdates(db, "UPDATE test_item SET is_correct = 0 WHERE test_id = ? AND position IN", [input.testId], wrong),
       ...wordStatStatements(db, input.studentId, input.checkedAt, input.items),
@@ -267,13 +280,18 @@ export interface TestRow {
   first_letter_hint: number;
   created_at: string;
   finished_at: string | null;
+  test_date: string | null;
+  pass_score: number | null;
+  retake_of: number | null;
+  attempt: number;
+  printed_at: string | null;
   total: number;
   correct_count: number;
 }
 
 const TEST_WITH_COUNTS = `
   SELECT t.id, t.student_id, t.test_number, t.mode, t.direction, t.medium, t.first_letter_hint,
-    t.created_at, t.finished_at,
+    t.created_at, t.finished_at, t.test_date, t.pass_score, t.retake_of, t.attempt, t.printed_at,
     (SELECT count(*) FROM test_item i WHERE i.test_id = t.id) AS total,
     (SELECT count(*) FROM test_item i WHERE i.test_id = t.id AND i.is_correct = 1) AS correct_count
   FROM test t JOIN member m ON m.id = t.student_id`;
@@ -356,22 +374,39 @@ export async function listWrongWordStats(
   return results;
 }
 
-/** 한 학생의 아직 안 본(채점 전) 시험 목록 (최근 것부터). medium 을 주면 그 종류만. */
+/**
+ * 한 학생의 아직 안 본(채점 전) 시험 목록.
+ * - all: 전부 (시험 날짜 최근 것부터)
+ * - today: 학생 화면 '오늘의 시험' — 시험 날짜가 오늘인 화면 시험 (처음 시험 → 재시험 순)
+ * - paper: '종이 시험 체크'의 체크할 시험 — 출력한 시험 (#68)
+ */
 export async function listPendingTests(
   db: D1Database,
   familyId: number,
   studentId: number,
-  medium?: "screen" | "paper",
+  filter: { kind: "all" } | { kind: "today"; today: string } | { kind: "paper" } = { kind: "all" },
 ): Promise<TestRow[]> {
+  const where =
+    filter.kind === "today"
+      ? "AND t.medium = 'screen' AND t.test_date = ?"
+      : filter.kind === "paper"
+        ? "AND (t.medium = 'paper' OR t.printed_at IS NOT NULL)"
+        : "";
+  const order = filter.kind === "today" ? "t.id" : "coalesce(t.test_date, '') DESC, t.id DESC";
   const { results } = await db
     .prepare(
       `${TEST_WITH_COUNTS}
-       WHERE m.family_id = ? AND t.student_id = ? AND t.finished_at IS NULL AND (? IS NULL OR t.medium = ?)
-       ORDER BY t.created_at DESC, t.id DESC LIMIT 30`,
+       WHERE m.family_id = ? AND t.student_id = ? AND t.finished_at IS NULL ${where}
+       ORDER BY ${order} LIMIT 30`,
     )
-    .bind(familyId, studentId, medium ?? null, medium ?? null)
+    .bind(familyId, studentId, ...(filter.kind === "today" ? [filter.today] : []))
     .all<TestRow>();
   return results;
+}
+
+/** 시험지를 출력했다고 남깁니다 (#68). 처음 출력한 시각만 남깁니다. */
+export async function markPrinted(db: D1Database, testId: number, printedAt: string): Promise<void> {
+  await db.prepare("UPDATE test SET printed_at = ? WHERE id = ? AND printed_at IS NULL").bind(printedAt, testId).run();
 }
 
 /** 시험 한 개 (가족 범위 확인) */
