@@ -495,3 +495,23 @@ export async function listRetakes(db: D1Database, rootIds: number[]): Promise<Te
     .all<TestRow>();
   return results;
 }
+
+/** 시험 날짜가 [from, to] (KST, 양 끝 포함)인 커트라인 있는 처음 시험 (#70, 최근 것부터) */
+export async function listCutoffRoots(
+  db: D1Database,
+  familyId: number,
+  studentId: number,
+  from: string,
+  to: string,
+): Promise<TestRow[]> {
+  const { results } = await db
+    .prepare(
+      `${TEST_WITH_COUNTS}
+       WHERE m.family_id = ? AND t.student_id = ? AND t.retake_of IS NULL AND t.pass_score IS NOT NULL
+         AND t.test_date >= ? AND t.test_date <= ?
+       ORDER BY t.test_date DESC, t.id DESC LIMIT 50`,
+    )
+    .bind(familyId, studentId, from, to)
+    .all<TestRow>();
+  return results;
+}

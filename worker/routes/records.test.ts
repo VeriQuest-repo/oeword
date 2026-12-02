@@ -105,4 +105,27 @@ describe("공부 기록", () => {
     expect((await call(db, `/api/students/${other.id}/records`, { cookie: student })).status).toBe(403);
     expect((await call(db, `/api/students/${other.id}/records`)).status).toBe(401);
   });
+
+  it("커트라인 시험은 처음 시험과 재시험을 묶어 몇 번째에 통과했는지 보여 준다 (#70)", async () => {
+    const { db } = createTestDb();
+    const { guardian, kid } = await familyWithCookies(db);
+    const bookId = (await call(db, "/api/books", { method: "POST", body: { title: "예시 단어장" }, cookie: guardian })).body.book.id;
+    const d1 = (await call(db, `/api/books/${bookId}/days`, { method: "POST", body: {}, cookie: guardian })).body.day.id;
+    const words = Array.from({ length: 5 }, (_, i) => ({ text: `word${i}`, senses: [{ pos: "명사", meanings: [`뜻${i}`] }] }));
+    await call(db, `/api/days/${d1}/words/bulk`, { method: "POST", body: { words }, cookie: guardian });
+    const made = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: { mode: "full", direction: "en_ko", firstLetterHint: false, testDate: "2026-11-24", passScore: 80, dayIds: [d1] },
+    });
+    // 1차 종이 결과 3/5 = 60점 → 재시험 2차, 2차 5/5 통과
+    const first = await call(db, `/api/tests/${made.body.id}/paper-result`, { method: "PUT", cookie: guardian, body: { wrongPositions: [1, 2] } });
+    await call(db, `/api/tests/${first.body.retake.id}/paper-result`, { method: "PUT", cookie: guardian, body: { wrongPositions: [] } });
+
+    const res = await call(db, `/api/students/${kid.id}/records`, { cookie: guardian });
+    expect(res.body.cutoffTests).toHaveLength(1);
+    expect(res.body.cutoffTests[0]).toMatchObject({ id: made.body.id, testDate: "2026-11-24", passScore: 80, status: "passed", passedAt: 2, dayLabels: ["Day 1"] });
+    expect(res.body.cutoffTests[0].attempts.map((a: { score: number }) => a.score)).toEqual([60, 100]);
+    expect(res.body.tests.map((t: { attempt: number }) => t.attempt).toSorted()).toEqual([1, 2]);
+  });
 });
