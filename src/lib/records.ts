@@ -31,6 +31,37 @@ export interface RecordTest {
   total: number;
   /** 틀린 단어 철자 (문제 번호 순서) */
   wrongWords: string[];
+  /** 몇 차 시험인지 (재시험이면 2 이상, #70) */
+  attempt: number;
+  /** 커트라인 (없으면 null) */
+  passScore: number | null;
+}
+
+/** 커트라인 시험 한 개와 회차별 점수 (#70). 처음 시험 + 재시험들 */
+export interface CutoffRecord {
+  /** 처음 시험 id */
+  id: number;
+  testNumber: number;
+  /** 시험 날짜 (KST) */
+  testDate: string;
+  dayLabels: string[];
+  passScore: number;
+  attempts: CutoffAttempt[];
+  /**
+   * passed: 통과(passedAt 번째) / failed: 그날 통과하지 못하고 끝남 / open: 오늘이라 아직 진행 중 / waiting: 아직 안 봄(오늘 이후)
+   */
+  status: "passed" | "failed" | "open" | "waiting";
+  /** 몇 번째에 통과했는지 (통과했을 때만) */
+  passedAt: number | null;
+}
+
+export interface CutoffAttempt {
+  id: number;
+  testNumber: number;
+  attempt: number;
+  /** 점수. 아직 안 봤으면 null */
+  score: number | null;
+  passed: boolean | null;
 }
 
 /** 자주 틀리는 단어 (같은 철자는 하나로 합침) */
@@ -58,6 +89,8 @@ export interface StudyReport {
   studiedDays: number;
   /** 그 주 시험 (최근 것부터) */
   tests: RecordTest[];
+  /** 그 주(시험 날짜 기준) 커트라인 시험과 몇 번째에 통과했는지 (#70, 최근 것부터) */
+  cutoffTests: CutoffRecord[];
   /** 그 주 전체 정답률(%, 반올림). 시험이 없으면 null */
   average: number | null;
   /** 바로 앞 7일의 정답률. 비교용 */
@@ -160,4 +193,27 @@ export function frequentWrong(
   // oxlint-disable-next-line unicorn/no-array-sort
   list.sort((a, b) => b.wrongCount - a.wrongCount || (a.lastSeenAt < b.lastSeenAt ? 1 : a.lastSeenAt > b.lastSeenAt ? -1 : 0));
   return list.slice(0, max);
+}
+
+/**
+ * 커트라인 시험의 회차별 점수와 결과 (#70).
+ * 시험 날짜가 지났는데 통과하지 못했으면 '통과 못 함'(그날 지나면 재시험이 사라짐, 12/2 대표 결정).
+ */
+export function cutoffRecord(
+  root: { id: number; testNumber: number; testDate: string; dayLabels: string[]; passScore: number },
+  tests: readonly { id: number; testNumber: number; attempt: number; finished: boolean; correctCount: number; total: number }[],
+  today: string,
+): CutoffRecord {
+  const attempts: CutoffAttempt[] = [...tests]
+    // oxlint-disable-next-line unicorn/no-array-sort
+    .sort((a, b) => a.attempt - b.attempt)
+    .map((t) => {
+      const score = t.finished ? (percent(t.correctCount, t.total) ?? 0) : null;
+      return { id: t.id, testNumber: t.testNumber, attempt: t.attempt, score, passed: score === null ? null : score >= root.passScore };
+    });
+  const passedAt = attempts.find((a) => a.passed === true)?.attempt ?? null;
+  const taken = attempts.some((a) => a.score !== null);
+  const status: CutoffRecord["status"] =
+    passedAt !== null ? "passed" : root.testDate < today ? "failed" : taken || root.testDate === today ? "open" : "waiting";
+  return { ...root, attempts, status, passedAt };
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, Panel } from "../../components/ui";
-import { kstDateOf, type FrequentWrongWord, type RecordTest, type StudyReport } from "../../lib/records";
+import { type CutoffRecord, kstDateOf, type FrequentWrongWord, type RecordTest, type StudyReport } from "../../lib/records";
 import { addDays, dateLabel, WEEKDAY_LABELS, weekdayOf } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
-import { DIRECTION_LABELS, MODE_LABELS, type TestDetail } from "../../lib/test";
+import { attemptLabel, DIRECTION_LABELS, MODE_LABELS, type TestDetail } from "../../lib/test";
 import TestResult from "../test/TestResult";
 
 // 공부 기록 (#17): 한 주(7일)의 공부한 날·정답률 변화·시험 기록(틀린 단어)과 자주 틀리는 단어.
@@ -95,6 +95,7 @@ export default function RecordsPage({
         <>
           <WeekNav report={report} onMove={setEnd} />
           <Summary report={report} />
+          <CutoffList records={report.cutoffTests} onOpen={openTest} />
           <div className="grid gap-6 lg:grid-cols-2">
             <DayList report={report} />
             <ScoreChart tests={report.tests} />
@@ -265,6 +266,62 @@ function ScoreChart({ tests }: { tests: RecordTest[] }) {
   );
 }
 
+const STATUS: Record<CutoffRecord["status"], { label: (r: CutoffRecord) => string; className: string }> = {
+  passed: { label: (r) => (r.passedAt === 1 ? "한 번에 통과" : `${r.passedAt}번째에 통과`), className: "bg-emerald-100 text-emerald-800" },
+  failed: { label: () => "통과 못 함", className: "bg-rose-100 text-rose-800" },
+  open: { label: () => "진행 중", className: "bg-amber-100 text-amber-800" },
+  waiting: { label: () => "아직 안 봄", className: "bg-slate-100 text-slate-600" },
+};
+
+/** 커트라인 시험 (#70): 시험마다 몇 번째에 통과했는지와 회차별 점수 */
+function CutoffList({ records, onOpen }: { records: CutoffRecord[]; onOpen: (testId: number) => void }) {
+  if (records.length === 0) return null;
+  return (
+    <Panel>
+      <h2 className="text-lg font-semibold text-slate-800">커트라인 시험</h2>
+      <p className="mb-2 text-sm text-slate-500">보호자가 낸 시험마다 몇 번째에 커트라인을 넘었는지 보여 줘요. 점수를 누르면 결과가 열려요.</p>
+      <ul className="divide-y divide-slate-100">
+        {records.map((r) => (
+          <li key={r.id} className="py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 text-base font-semibold text-slate-800">
+                {dateLabel(r.testDate)} · {r.testNumber}회
+              </span>
+              <span className={`shrink-0 rounded-lg px-2 py-0.5 text-sm font-semibold ${STATUS[r.status].className}`}>
+                {STATUS[r.status].label(r)}
+              </span>
+            </div>
+            <p className="break-words text-sm text-slate-500">
+              {r.dayLabels.join(" · ") || "범위 없음"} · 커트라인 {r.passScore}점
+            </p>
+            <ol className="mt-2 flex flex-wrap items-center gap-1">
+              {r.attempts.map((a, i) => (
+                <li key={a.id} className="flex items-center gap-1">
+                  {i > 0 && <span aria-hidden="true" className="text-slate-400">→</span>}
+                  <button
+                    type="button"
+                    disabled={a.score === null}
+                    onClick={() => onOpen(a.id)}
+                    className={`min-h-11 rounded-xl px-3 text-base font-semibold tabular-nums ${
+                      a.passed === true
+                        ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300"
+                        : a.passed === false
+                          ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
+                          : "bg-slate-50 text-slate-500 ring-1 ring-slate-200"
+                    }`}
+                  >
+                    {a.attempt}차 {a.score === null ? "안 봄" : `${a.score}점`}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function TestList({ tests, onOpen }: { tests: RecordTest[]; onOpen: (testId: number) => void }) {
   return (
     <Panel>
@@ -282,7 +339,7 @@ function TestList({ tests, onOpen }: { tests: RecordTest[]; onOpen: (testId: num
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-base font-semibold text-slate-800">
-                    {t.testNumber}회 · {dateLabel(kstDateOf(t.createdAt))}
+                    {attemptLabel(t)} · {dateLabel(kstDateOf(t.createdAt))}
                     {t.medium === "paper" && (
                       <span className="ml-2 inline-block rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-600">
                         종이
