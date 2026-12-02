@@ -104,11 +104,13 @@ export const api = {
     request<{ questionCount: QuestionCount }>("/api/settings", "PATCH", change),
   makeTest: (studentId: number, input: MakeTestInput) =>
     request<MadeTest>(`/api/students/${studentId}/tests`, "POST", input),
-  pendingTests: (studentId: number, medium?: "screen" | "paper") =>
+  /** 아직 안 본 시험. today: 오늘의 시험(학생 화면), paper: 출력한 시험(체크할 종이 시험) */
+  pendingTests: (studentId: number, kind?: "today" | "paper") =>
     request<{ studentId: number; tests: TestSummary[] }>(
-      `/api/tests?studentId=${studentId}&pending=${medium ?? "1"}`,
+      `/api/tests?studentId=${studentId}&pending=${kind ?? "1"}`,
       "GET",
     ),
+  markPrinted: (testId: number) => request<{ ok: true }>(`/api/tests/${testId}/printed`, "POST"),
   testSheet: (testId: number) => request<TestSheet>(`/api/tests/${testId}/sheet`, "GET"),
   deleteTest: (testId: number) => request<{ ok: true }>(`/api/tests/${testId}`, "DELETE"),
 

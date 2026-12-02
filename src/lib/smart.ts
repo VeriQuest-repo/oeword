@@ -9,6 +9,7 @@
 //   - 처음 보는 단어가 모자라면 맞힌 단어로, 맞힌 단어가 모자라면 처음 보는 단어로 채웁니다.
 // 같은 철자는 한 단어로 보고(여러 Day 에 있어도 한 문제), 가장 최근 결과를 따릅니다.
 import { type StudyCard, shuffle } from "./study";
+import { isValidDate } from "./schedule";
 import type { TestDirection } from "./test";
 
 export const QUESTION_COUNTS = [30, 40, 50] as const;
@@ -94,6 +95,9 @@ export function statsByKey(
 /** 시험지를 화면으로 보낼지(screen), 종이로 출력할지(paper) */
 export type TestMedium = "screen" | "paper";
 
+/** 커트라인 기본값 (12/2 대표 결정) */
+export const DEFAULT_PASS_SCORE = 80;
+
 /** POST /api/students/:id/tests 요청: 보호자(관리 권한)가 시험을 만듭니다. */
 export interface MakeTestInput {
   /** smart: 스마트 출제, full: 범위 전체 */
@@ -102,7 +106,10 @@ export interface MakeTestInput {
   count: QuestionCount;
   direction: TestDirection;
   firstLetterHint: boolean;
-  medium: TestMedium;
+  /** 학생 화면에 뜨는 날 (한국 시간 YYYY-MM-DD) */
+  testDate: string;
+  /** 커트라인 (0~100점) */
+  passScore: number;
   dayIds: number[];
 }
 
@@ -120,14 +127,18 @@ const DIRECTIONS: readonly string[] = ["en_ko", "ko_en", "mixed"];
 
 export function checkMakeTestInput(body: unknown): Checked<MakeTestInput> {
   if (typeof body !== "object" || body === null) return { ok: false, message: "시험 만들기 내용을 읽지 못했어요." };
-  const { mode, count, direction, firstLetterHint, medium, dayIds } = body as Record<string, unknown>;
+  const { mode, count, direction, firstLetterHint, testDate, passScore, dayIds } = body as Record<string, unknown>;
   if (mode !== "smart" && mode !== "full") return { ok: false, message: "출제 방식을 골라 주세요." };
   const n = count === undefined ? 30 : count;
   if (!QUESTION_COUNTS.includes(n as QuestionCount)) return { ok: false, message: "문제 수는 30·40·50 중에서 골라 주세요." };
   if (typeof direction !== "string" || !DIRECTIONS.includes(direction)) {
     return { ok: false, message: "시험 형식을 골라 주세요." };
   }
-  if (medium !== "screen" && medium !== "paper") return { ok: false, message: "화면 시험인지 종이 시험인지 골라 주세요." };
+  if (!isValidDate(testDate)) return { ok: false, message: "시험 날짜를 골라 주세요." };
+  const pass = passScore === undefined ? DEFAULT_PASS_SCORE : passScore;
+  if (!Number.isInteger(pass) || (pass as number) < 0 || (pass as number) > 100) {
+    return { ok: false, message: "커트라인은 0점부터 100점 사이로 골라 주세요." };
+  }
   if (
     !Array.isArray(dayIds) ||
     dayIds.length === 0 ||
@@ -144,7 +155,8 @@ export function checkMakeTestInput(body: unknown): Checked<MakeTestInput> {
       direction: direction as TestDirection,
       // 첫 알파벳 힌트는 한→영 문제가 있을 때만 의미가 있습니다.
       firstLetterHint: direction !== "en_ko" && firstLetterHint === true,
-      medium,
+      testDate,
+      passScore: pass as number,
       dayIds: [...new Set(dayIds as number[])],
     },
   };

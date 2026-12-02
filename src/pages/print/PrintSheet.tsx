@@ -3,6 +3,7 @@ import { api, errorMessage } from "../../api";
 import { BackButton, ChoiceButton, ErrorText, Panel, PrimaryButton } from "../../components/ui";
 import { posShort, sensesLine, sheetDate, sheetDensity } from "../../lib/print";
 import type { MemberSummary } from "../../lib/session";
+import { dateLabel } from "../../lib/schedule";
 import { DIRECTION_LABELS, firstLetter, type TestQuestion, type TestSheet } from "../../lib/test";
 
 type Part = "sheet" | "answers" | "both";
@@ -53,7 +54,15 @@ export default function PrintSheet({
                   </ChoiceButton>
                 ))}
               </div>
-              <PrimaryButton type="button" onClick={() => window.print()} className="shrink-0">
+              <PrimaryButton
+                type="button"
+                onClick={() => {
+                  // 출력한 시험은 '종이 시험 체크'의 체크할 시험에 나옵니다 (#68). 남기지 못해도 인쇄는 그대로 합니다.
+                  if (sheet.finishedAt === null) void api.markPrinted(testId).catch(() => {});
+                  window.print();
+                }}
+                className="shrink-0"
+              >
                 인쇄하기
               </PrimaryButton>
             </div>
@@ -90,11 +99,13 @@ function SheetHeader({ sheet, name, answers }: { sheet: TestSheet; name: string;
         <h2 className="text-[16pt] font-bold">
           외워드 단어 시험{answers && <span className="ml-2 text-[12pt] font-semibold">정답지</span>}
         </h2>
-        <p className="text-[14pt] font-bold">제 {sheet.testNumber}회</p>
+        <p className="text-[14pt] font-bold">
+          제 {sheet.testNumber}회{sheet.attempt > 1 && ` (재시험 ${sheet.attempt}차)`}
+        </p>
       </div>
       <div className="mt-[2mm] flex flex-wrap items-end justify-between gap-x-6 gap-y-1 text-[10.5pt]">
         <p>
-          {sheetDate(sheet.createdAt)} · {sheet.dayLabels.join(" · ")} · {DIRECTION_LABELS[sheet.direction]} ·{" "}
+          {sheet.testDate ? dateLabel(sheet.testDate) : sheetDate(sheet.createdAt)} · {sheet.dayLabels.join(" · ")} · {DIRECTION_LABELS[sheet.direction]} ·{" "}
           {sheet.questions.length}문제
         </p>
         {!answers && (

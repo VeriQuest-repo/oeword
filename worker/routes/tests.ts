@@ -6,13 +6,15 @@
 //   GET  /api/review-words?studentId=  다시 볼 단어 (#12): 틀린 단어 + 오래 안 본 단어
 //   시험 만들기 (#14)
 //   POST   /api/students/:studentId/tests  범위·스마트 출제(30·40·50)/전체·형식·화면/종이로 시험을 만듭니다 (관리 권한)
-//   GET    /api/tests?studentId=&pending=1  아직 안 본 시험 (pending=screen|paper 면 그 종류만)
+//   GET    /api/tests?studentId=&pending=1  아직 안 본 시험 (pending=today: 오늘의 시험, pending=paper: 출력한 시험)
 //   GET    /api/tests/:testId/sheet        시험지: 문제 번호 순서의 문항 (화면 시험 풀기, 시험지 출력)
 //   DELETE /api/tests/:testId              아직 안 본 시험 지우기 (관리 권한)
 //   POST   /api/tests 에 testId 를 넣으면 만들어 둔 화면 시험의 답으로 채점·저장합니다 (그 학생 본인만).
 //   종이 시험 체크 (#16)
 //   GET    /api/tests?studentId=&number=N      시험 번호로 찾기 (채점 전·후 모두)
 //   PUT    /api/tests/:testId/paper-result     틀린 문제 번호만 보내 종이 시험 결과를 저장·고칩니다 (관리 권한)
+//   시험 날짜·커트라인 (#68): 모든 시험은 화면으로 보내고, 출력해서 종이로 봤으면 위 paper-result 로 결과를 넣습니다.
+//   POST   /api/tests/:testId/printed          시험지를 출력했다고 남깁니다 (체크할 종이 시험에 나옴, 관리 권한)
 //   학생은 자기 시험만, 보호자(또는 관리 권한)는 가족의 아이 시험을 봅니다.
 import { buildDeck, type StudyCard } from "../../src/lib/study";
 import {
@@ -46,12 +48,15 @@ import {
   listTestItems,
   listTests,
   listWordStats,
+  markPrinted,
   savePaperResult,
   type TestRow,
 } from "../db/test";
 import { checkMakeTestInput, type MadeTest, pickSmart, statsByKey } from "../../src/lib/smart";
 import { assignDirections, shuffle } from "../../src/lib/study";
 import { pickReviewWords, type ReviewCard, type ReviewWords } from "../../src/lib/review";
+import { todayKst } from "../../src/lib/schedule";
+import type { TestAssignment } from "../../src/lib/test";
 import { dispatch, fail, json, readJson, requireActor, type Route } from "./http";
 import { wordView } from "./words";
 
@@ -139,7 +144,12 @@ export const TEST_ROUTES: Route[] = [
                 db,
                 actor.familyId,
                 studentId,
-                pending === "screen" || pending === "paper" ? pending : undefined,
+                // "screen" 은 예전 화면(PWA 캐시)이 보내는 값이라 오늘의 시험으로 봅니다.
+                pending === "today" || pending === "screen"
+                  ? { kind: "today", today: todayKst(now) }
+                  : pending === "paper"
+                    ? { kind: "paper" }
+                    : { kind: "all" },
               );
         const days = await listTestDays(
           db,
@@ -224,6 +234,7 @@ export const TEST_ROUTES: Route[] = [
           studentId: saved ? actor.member.id : null,
           mode: assigned?.mode ?? value.mode,
           medium: "screen",
+          ...(assigned ? assignmentOf(assigned) : SELF_TEST),
           direction: assigned?.direction ?? value.direction,
           firstLetterHint: assigned ? assigned.first_letter_hint === 1 : value.firstLetterHint,
           createdAt: value.startedAt,
@@ -293,6 +304,7 @@ export const TEST_ROUTES: Route[] = [
           mode: test.mode,
           direction: test.direction,
           medium: test.medium,
+          ...assignmentOf(test),
           firstLetterHint: test.first_letter_hint === 1,
           createdAt: test.created_at,
           finishedAt: test.finished_at,
@@ -312,7 +324,10 @@ export const TEST_ROUTES: Route[] = [
         if (actor instanceof Response) return actor;
         const test = await getTest(db, actor.familyId, testId!);
         if (!test) return fail(404, "test_not_found", "시험을 찾지 못했어요.");
-        if (test.medium !== "paper") return fail(409, "screen_test", "화면 시험은 학생이 화면에서 풀어요.");
+        // 아직 안 본 시험은 화면으로 보낸 것도 종이로 봤으면 결과를 넣을 수 있습니다 (#68). 화면에서 푼 시험은 고칠 수 없습니다.
+        if (test.finished_at !== null && test.medium !== "paper") {
+          return fail(409, "screen_test", "학생이 화면에서 푼 시험은 결과를 고칠 수 없어요.");
+        }
         const input = checkPaperResultInput(await readJson(request));
         if (!input.ok) return fail(400, "invalid_input", input.message);
         const rows = await listTestItems(db, test.id);
@@ -337,6 +352,19 @@ export const TEST_ROUTES: Route[] = [
         const body = saved && (await testDetail(db, actor.familyId, saved));
         if (!body) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
         return json(body);
+      },
+    },
+  },
+  {
+    pattern: "/api/tests/:testId/printed",
+    methods: {
+      async POST(request, db, now, { testId }) {
+        const actor = await requireActor(request, db, now, { manage: true });
+        if (actor instanceof Response) return actor;
+        const test = await getTest(db, actor.familyId, testId!);
+        if (!test) return fail(404, "test_not_found", "시험을 찾지 못했어요.");
+        if (test.finished_at === null) await markPrinted(db, test.id, isoSeconds(now));
+        return json({ ok: true });
       },
     },
   },
@@ -378,10 +406,11 @@ export const TEST_ROUTES: Route[] = [
           studentId: student.id,
           mode: value.mode,
           direction: value.direction,
-          medium: value.medium,
           firstLetterHint: value.firstLetterHint,
           createdBy: actor.member.id,
           createdAt: isoSeconds(now),
+          testDate: value.testDate,
+          passScore: value.passScore,
           dayIds: scope.dayIds,
           items,
         });
@@ -469,6 +498,7 @@ async function testDetail(db: D1Database, familyId: number, test: TestRow): Prom
     studentId: test.student_id,
     mode: test.mode,
     medium: test.medium,
+    ...assignmentOf(test),
     direction: test.direction,
     firstLetterHint: test.first_letter_hint === 1,
     createdAt: test.created_at,
@@ -481,6 +511,13 @@ async function testDetail(db: D1Database, familyId: number, test: TestRow): Prom
   };
 }
 
+/** 학생이 직접 본 시험(셀프 테스트)의 날짜·커트라인: 없음 */
+const SELF_TEST: TestAssignment = { testDate: null, passScore: null, attempt: 1, retakeOf: null };
+
+export function assignmentOf(row: TestRow): TestAssignment {
+  return { testDate: row.test_date, passScore: row.pass_score, attempt: row.attempt, retakeOf: row.retake_of };
+}
+
 function summaryOf(row: TestRow): Omit<TestSummary, "dayLabels"> {
   return {
     id: row.id,
@@ -488,6 +525,7 @@ function summaryOf(row: TestRow): Omit<TestSummary, "dayLabels"> {
     mode: row.mode,
     direction: row.direction,
     medium: row.medium,
+    ...assignmentOf(row),
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     correctCount: row.correct_count,

@@ -59,18 +59,24 @@ describe("스마트 출제", () => {
 });
 
 describe("시험 만들기 입력 검사", () => {
-  const ok = { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, medium: "paper", dayIds: [3, 1, 3] };
+  const ok = { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, testDate: "2026-12-03", passScore: 90, dayIds: [3, 1, 3] };
   it("정상 입력", () => {
     expect(checkMakeTestInput(ok)).toEqual({
       ok: true,
-      value: { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, medium: "paper", dayIds: [3, 1] },
+      value: { mode: "smart", count: 40, direction: "ko_en", firstLetterHint: true, testDate: "2026-12-03", passScore: 90, dayIds: [3, 1] },
     });
+  });
+  it("커트라인을 안 보내면 80점", () => {
+    expect(checkMakeTestInput({ ...ok, passScore: undefined })).toMatchObject({ value: { passScore: 80 } });
+    expect(checkMakeTestInput({ ...ok, passScore: 0 })).toMatchObject({ value: { passScore: 0 } });
   });
   it("영→한이면 첫 알파벳 힌트는 끈다, 잘못된 값은 막는다", () => {
     expect(checkMakeTestInput({ ...ok, direction: "en_ko" })).toMatchObject({ value: { firstLetterHint: false } });
     expect(checkMakeTestInput({ ...ok, count: 35 })).toMatchObject({ ok: false });
     expect(checkMakeTestInput({ ...ok, mode: "review" })).toMatchObject({ ok: false });
-    expect(checkMakeTestInput({ ...ok, medium: "tv" })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, testDate: "2026-13-01" })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, passScore: 101 })).toMatchObject({ ok: false });
+    expect(checkMakeTestInput({ ...ok, passScore: 72.5 })).toMatchObject({ ok: false });
     expect(checkMakeTestInput({ ...ok, dayIds: [] })).toMatchObject({ ok: false });
   });
 });

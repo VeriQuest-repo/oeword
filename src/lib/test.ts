@@ -63,7 +63,7 @@ export interface TestItemResult {
 }
 
 /** 채점한 시험 (POST /api/tests, GET /api/tests/:id 응답) */
-export interface TestDetail {
+export interface TestDetail extends TestAssignment {
   /** 저장하지 않은 시험(보호자가 본 시험)은 null */
   id: number | null;
   testNumber: number | null;
@@ -82,8 +82,20 @@ export interface TestDetail {
   items: TestItemResult[];
 }
 
+/** 보호자가 낸 시험의 날짜·커트라인·재시험 정보 (#68, #69). 학생이 직접 본 시험(셀프 테스트)은 testDate·passScore 가 null 입니다. */
+export interface TestAssignment {
+  /** 학생 화면 '오늘의 시험'에 뜨는 날 (한국 시간 YYYY-MM-DD) */
+  testDate: string | null;
+  /** 커트라인 (0~100점). null 이면 커트라인 없음 */
+  passScore: number | null;
+  /** 몇 차 시험인지 (처음 1, 재시험 2, 3 …) */
+  attempt: number;
+  /** 재시험이면 처음 시험의 id */
+  retakeOf: number | null;
+}
+
 /** 시험지 (GET /api/tests/:id/sheet): 문제 번호 순서의 문항. 화면 시험 풀기와 시험지 출력(#15)에 씁니다. */
-export interface TestSheet {
+export interface TestSheet extends TestAssignment {
   id: number;
   testNumber: number;
   studentId: number;
@@ -99,7 +111,7 @@ export interface TestSheet {
 }
 
 /** 시험 목록의 한 줄 (GET /api/tests 응답) */
-export interface TestSummary {
+export interface TestSummary extends TestAssignment {
   id: number;
   testNumber: number;
   mode: TestMode;
@@ -110,6 +122,21 @@ export interface TestSummary {
   dayLabels: string[];
   correctCount: number;
   total: number;
+}
+
+/** 점수 (100점 만점, 반올림). 예: 30문제 중 24개 → 80 */
+export function scoreOf(correctCount: number, total: number): number {
+  return total === 0 ? 0 : Math.round((correctCount * 100) / total);
+}
+
+/** 커트라인을 넘었는지. 커트라인이 없으면 null */
+export function passedOf(t: { passScore: number | null; correctCount: number; total: number }): boolean | null {
+  return t.passScore === null ? null : scoreOf(t.correctCount, t.total) >= t.passScore;
+}
+
+/** 시험 이름. 예: "12회", 재시험이면 "12회 재시험(2차)" */
+export function attemptLabel(t: { testNumber: number; attempt: number }): string {
+  return t.attempt > 1 ? `${t.testNumber}회 재시험(${t.attempt}차)` : `${t.testNumber}회`;
 }
 
 /** Day 이름들. 단어장이 둘 이상이면 단어장 이름을 앞에 붙입니다. 예: ["Day 1", "Day 2"] */
