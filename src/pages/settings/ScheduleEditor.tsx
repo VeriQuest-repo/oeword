@@ -6,11 +6,12 @@ import {
   addDays,
   checkScheduleInput,
   isLessonDay,
-  lessonsFrom,
+  lessonsBetween,
   rangeLabel,
   relativeDateLabel,
   type Schedule,
   type ScheduleView,
+  UPCOMING_DAYS,
   WEEKDAY_LABELS,
   weekdayBit,
 } from "../../lib/schedule";
@@ -64,7 +65,14 @@ export default function ScheduleEditor({
     daysPerTest: perTest,
   };
   const checked = checkScheduleInput(draft);
-  const preview = checked.ok ? lessonsFrom(checked.value, checked.value.startDate, 4) : [];
+  // 한 달치 미리 보기 (#72). 이미 휴강한 날이 있으면 그대로 빼고 보여 줍니다.
+  const preview = checked.ok
+    ? lessonsBetween(
+        { ...checked.value, skips: current?.skips ?? [] },
+        checked.value.startDate,
+        addDays(checked.value.startDate, UPCOMING_DAYS - 1),
+      )
+    : [];
 
   async function save() {
     if (!checked.ok) {
@@ -148,7 +156,7 @@ export default function ScheduleEditor({
       </div>
 
       <div className="rounded-2xl bg-slate-50 p-4">
-        <h4 className="text-base font-semibold text-slate-700">미리 보기</h4>
+        <h4 className="text-base font-semibold text-slate-700">미리 보기 (한 달)</h4>
         {preview.length === 0 ? (
           <p className="mt-1 text-base text-slate-500">{checked.ok ? "" : checked.message}</p>
         ) : (

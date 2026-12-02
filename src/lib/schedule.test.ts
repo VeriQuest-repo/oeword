@@ -4,7 +4,9 @@ import {
   checkScheduleInput,
   dateLabel,
   isValidDate,
+  cancelledBetween,
   lessonOn,
+  lessonsBetween,
   lessonsFrom,
   rangeLabel,
   reanchor,
@@ -44,6 +46,34 @@ describe("날짜 도우미", () => {
     expect(dateLabel("2026-12-01")).toBe("12월 1일 (화)");
     expect(relativeDateLabel("2026-12-01", "2026-11-30")).toBe("내일 · 12월 1일 (화)");
     expect(relativeDateLabel("2026-11-30", "2026-11-30")).toBe("오늘 · 11월 30일 (월)");
+  });
+});
+
+describe("휴강 (#72)", () => {
+  it("휴강한 날은 수업에서 빠지고 그날 범위가 다음 수업으로 넘어간다", () => {
+    const skipped = { ...base, skips: ["2026-12-03"] };
+    expect(lessonsFrom(skipped, "2026-12-01", 3).map((l) => [l.date, l.dayNumbers])).toEqual([
+      ["2026-12-01", [4, 5, 6]],
+      ["2026-12-08", [5, 6, 7]],
+      ["2026-12-10", [6, 7, 8]],
+    ]);
+    expect(lessonOn(skipped, "2026-12-03")).toBeNull();
+    expect(lessonOn(skipped, "2026-12-08")?.dayNumbers).toEqual([5, 6, 7]);
+    expect(cancelledBetween(skipped, "2026-12-01", "2026-12-31")).toEqual(["2026-12-03"]);
+  });
+  it("시작 날짜에 휴강하면 다음 수업이 시작 범위", () => {
+    expect(lessonsFrom({ ...base, skips: ["2026-12-01"] }, "2026-12-01", 1)[0]).toMatchObject({
+      date: "2026-12-03",
+      dayNumbers: [4, 5, 6],
+    });
+  });
+  it("한 달치 수업", () => {
+    expect(lessonsBetween(base, "2026-12-01", "2026-12-10").map((l) => l.date)).toEqual([
+      "2026-12-01",
+      "2026-12-03",
+      "2026-12-08",
+      "2026-12-10",
+    ]);
   });
 });
 

@@ -96,6 +96,9 @@ export const api = {
       startDayNumber: schedule.startDayNumber,
       daysPerTest: schedule.daysPerTest,
     }),
+  /** 휴강 (#72): cancelled=true 면 그날 범위를 다음 수업으로 넘기고, false 면 휴강 취소 */
+  skipLesson: (studentId: number, date: string, cancelled: boolean) =>
+    request<{ schedule: ScheduleView }>(`/api/students/${studentId}/schedule/skip`, "PUT", { date, cancelled }),
   deleteSchedule: (studentId: number) => request<{ ok: true }>(`/api/students/${studentId}/schedule`, "DELETE"),
 
   // 시험 만들기 (#14)
