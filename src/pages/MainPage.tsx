@@ -105,14 +105,16 @@ export default function MainPage({
                 <TodayTestCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
               )}
               {session.member.role === "student" && (
-                <ReviewHomeCard studentId={session.member.id} onOpen={() => setCurrent("test")} />
+                <ReviewHomeCard studentId={session.member.id} onOpen={() => setCurrent("self-test")} />
               )}
             </div>
           </section>
         ) : item?.key === "study" ? (
           <StudyPage member={session.member} members={session.members} />
-        ) : item?.key === "test" ? (
+        ) : item?.key === "test" || item?.key === "self-test" ? (
           <TestPage
+            key={item.key}
+            section={item.key === "test" ? "assigned" : "self"}
             member={session.member}
             members={session.members}
             onEditPaper={session.canManage ? (testId) => checkPaper(testId) : undefined}

@@ -80,7 +80,15 @@ export default function AssignedTests({
     }
   }
 
-  if (!tests || tests.length === 0) return error ? <ErrorText message={error} /> : null;
+  if (!tests) return error ? <ErrorText message={error} /> : null;
+  if (tests.length === 0) {
+    return (
+      <Panel>
+        <h2 className="text-lg font-semibold text-slate-800">오늘의 시험</h2>
+        <p className="mt-1 text-base text-slate-600">오늘 볼 시험이 없어요.</p>
+      </Panel>
+    );
+  }
   return (
     <Panel className="ring-2 ring-indigo-200">
       <h2 className="text-lg font-semibold text-slate-800">오늘의 시험</h2>

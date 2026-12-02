@@ -14,12 +14,13 @@ describe("관리 권한", () => {
 });
 
 describe("메뉴", () => {
-  it("보호자 관리: 학생은 홈·외우기·시험, 보호자는 전체", () => {
-    expect(labels("student", "guardian")).toEqual(["홈", "외우기", "시험"]);
+  it("보호자 관리: 학생은 홈·외우기·시험·셀프 테스트, 보호자는 전체", () => {
+    expect(labels("student", "guardian")).toEqual(["홈", "외우기", "시험", "셀프 테스트"]);
     expect(labels("guardian", "guardian")).toEqual([
       "홈",
       "외우기",
       "시험",
+      "셀프 테스트",
       "단어장",
       "시험 만들기",
       "종이 시험 체크",
