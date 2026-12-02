@@ -172,18 +172,36 @@ function StudentSchedule({
         )
       ) : view ? (
         <>
+          <p className="text-sm text-slate-500">오늘부터 한 달 일정이에요. 학원이 쉬면 "휴강"을 눌러요. 그날 범위가 다음 수업으로 넘어가요.</p>
           <ul className="divide-y divide-slate-100">
-            {[...(view.todayLesson ? [view.todayLesson] : []), ...view.upcoming].map((lesson) => (
-              <LessonRow
-                key={lesson.date}
-                lesson={lesson}
-                today={today}
-                onFix={async (firstDay) => {
-                  const { schedule } = await api.saveSchedule(student.id, reanchor(view, lesson.date, firstDay));
-                  onChange(schedule);
-                }}
-              />
-            ))}
+            {[
+              ...(view.todayLesson ? [view.todayLesson] : []),
+              ...view.upcoming,
+              ...view.cancelled.map((date) => ({ date, cancelled: true as const })),
+            ]
+              // oxlint-disable-next-line unicorn/no-array-sort
+              .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+              .map((lesson) =>
+                "cancelled" in lesson ? (
+                  <CancelledRow
+                    key={lesson.date}
+                    date={lesson.date}
+                    today={today}
+                    onRestore={async () => onChange((await api.skipLesson(student.id, lesson.date, false)).schedule)}
+                  />
+                ) : (
+                  <LessonRow
+                    key={lesson.date}
+                    lesson={lesson}
+                    today={today}
+                    onFix={async (firstDay) => {
+                      const { schedule } = await api.saveSchedule(student.id, reanchor(view, lesson.date, firstDay));
+                      onChange(schedule);
+                    }}
+                    onCancel={async () => onChange((await api.skipLesson(student.id, lesson.date, true)).schedule)}
+                  />
+                ),
+              )}
           </ul>
           <div className="mt-4 flex flex-wrap gap-2">
             <OutlineButton onClick={() => setEditing(true)}>일정 바꾸기</OutlineButton>
@@ -202,16 +220,57 @@ function StudentSchedule({
   );
 }
 
-/** 수업 한 번. "범위 고치기"로 그 수업의 첫 Day 를 바꾸면 이후 수업도 거기서부터 밀립니다. */
+/** 휴강한 수업 날 (#72). "휴강 취소"로 되돌립니다. */
+function CancelledRow({ date, today, onRestore }: { date: string; today: string; onRestore: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="text-base text-slate-400 line-through">{relativeDateLabel(date, today)}</p>
+          <p className="text-lg font-semibold text-slate-500">
+            <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-base">휴강</span>
+          </p>
+        </div>
+        <OutlineButton
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await onRestore();
+            } catch (e) {
+              setError(errorMessage(e));
+              setBusy(false);
+            }
+          }}
+          className="shrink-0"
+        >
+          휴강 취소
+        </OutlineButton>
+      </div>
+      <ErrorText message={error} />
+    </li>
+  );
+}
+
+/**
+ * 수업 한 번. "범위 고치기"로 그 수업의 첫 Day 를 바꾸면 이후 수업도 거기서부터 밀립니다.
+ * "휴강"(#72)을 누르면 그날을 수업에서 빼고, 그날 범위가 다음 수업으로 넘어갑니다.
+ */
 function LessonRow({
   lesson,
   today,
   onFix,
+  onCancel,
 }: {
   lesson: LessonView;
   today: string;
   onFix: (firstDay: number) => Promise<void>;
+  onCancel: () => Promise<void>;
 }) {
+  const [cancelling, setCancelling] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [value, setValue] = useState(String(lesson.dayNumbers[0] ?? 1));
   const [saving, setSaving] = useState(false);
@@ -247,11 +306,27 @@ function LessonRow({
           )}
         </div>
         {!fixing && (
-          <OutlineButton onClick={() => setFixing(true)} className="shrink-0">
-            범위 고치기
-          </OutlineButton>
+          <div className="flex shrink-0 gap-2">
+            <OutlineButton
+              disabled={cancelling}
+              onClick={async () => {
+                setCancelling(true);
+                setError(null);
+                try {
+                  await onCancel();
+                } catch (e) {
+                  setError(errorMessage(e));
+                  setCancelling(false);
+                }
+              }}
+            >
+              휴강
+            </OutlineButton>
+            <OutlineButton onClick={() => setFixing(true)}>범위 고치기</OutlineButton>
+          </div>
         )}
       </div>
+      {!fixing && <ErrorText message={error} />}
       {fixing && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">

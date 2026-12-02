@@ -10,6 +10,7 @@ const TABLES = [
   "meaning",
   "member",
   "schedule",
+  "schedule_skip",
   "session",
   "study_completion",
   "study_completion_day",

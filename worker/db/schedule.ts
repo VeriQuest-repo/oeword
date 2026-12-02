@@ -71,5 +71,29 @@ export async function saveSchedule(
 }
 
 export async function deleteSchedule(db: D1Database, studentId: number): Promise<void> {
-  await db.prepare("DELETE FROM schedule WHERE student_id = ?").bind(studentId).run();
+  await db.batch([
+    db.prepare("DELETE FROM schedule WHERE student_id = ?").bind(studentId),
+    db.prepare("DELETE FROM schedule_skip WHERE student_id = ?").bind(studentId),
+  ]);
+}
+
+/** 학생의 휴강한 날 (#72) */
+export async function listSkips(db: D1Database, studentId: number): Promise<string[]> {
+  const { results } = await db
+    .prepare("SELECT date FROM schedule_skip WHERE student_id = ? ORDER BY date")
+    .bind(studentId)
+    .all<{ date: string }>();
+  return results.map((r) => r.date);
+}
+
+/** 휴강 남기기·취소 (#72) */
+export async function setSkip(db: D1Database, studentId: number, date: string, skipped: boolean): Promise<void> {
+  await db
+    .prepare(
+      skipped
+        ? "INSERT OR IGNORE INTO schedule_skip (student_id, date) VALUES (?, ?)"
+        : "DELETE FROM schedule_skip WHERE student_id = ? AND date = ?",
+    )
+    .bind(studentId, date)
+    .run();
 }

@@ -36,7 +36,18 @@ describe("학원 일정", () => {
       todayLesson: { date: "2026-11-24", dayNumbers: [2, 3, 4] },
     });
     const upcoming = res.body.schedule.upcoming;
-    expect(upcoming.map((l: { date: string }) => l.date)).toEqual(["2026-11-26", "2026-12-01", "2026-12-03", "2026-12-08"]);
+    // 한 달치 (11/25 ~ 12/25)
+    expect(upcoming.map((l: { date: string }) => l.date)).toEqual([
+      "2026-11-26",
+      "2026-12-01",
+      "2026-12-03",
+      "2026-12-08",
+      "2026-12-10",
+      "2026-12-15",
+      "2026-12-17",
+      "2026-12-22",
+      "2026-12-24",
+    ]);
     // 목요일 Day 3·4·5 → 단어장의 실제 Day 로 이어짐. 없는 Day 7·8 은 dayId null
     expect(upcoming[0].days).toEqual([
       { dayNumber: 3, dayId: dayIds[2] },
@@ -94,5 +105,39 @@ describe("학원 일정", () => {
     const del = await call(db, `/api/students/${kid.id}/schedule`, { method: "DELETE", cookie: guardian });
     expect(del.status).toBe(200);
     expect((await call(db, "/api/schedules", { cookie: guardian })).body.schedules).toEqual([]);
+  });
+
+  it("휴강하면 그날 범위가 다음 수업으로 넘어가고, 취소하면 되돌아온다 (#72)", async () => {
+    const { db, guardian, student, kid, bookId } = await setup();
+    await call(db, `/api/students/${kid.id}/schedule`, {
+      method: "PUT",
+      cookie: guardian,
+      body: { bookId, weekdays: TUE_THU, startDate: "2026-11-24", startDayNumber: 2 },
+    });
+    const skip = (date: string, cancelled: boolean, cookie = guardian) =>
+      call(db, `/api/students/${kid.id}/schedule/skip`, { method: "PUT", cookie, body: { date, cancelled } });
+
+    const res = await skip("2026-11-26", true);
+    expect(res.status).toBe(200);
+    expect(res.body.schedule.cancelled).toEqual(["2026-11-26"]);
+    expect(res.body.schedule.upcoming.slice(0, 2)).toMatchObject([
+      { date: "2026-12-01", dayNumbers: [3, 4, 5] },
+      { date: "2026-12-03", dayNumbers: [4, 5, 6] },
+    ]);
+    // 일정을 다시 저장해도 휴강은 남음
+    const saved = await call(db, `/api/students/${kid.id}/schedule`, {
+      method: "PUT",
+      cookie: guardian,
+      body: { bookId, weekdays: TUE_THU, startDate: "2026-11-24", startDayNumber: 2 },
+    });
+    expect(saved.body.schedule.cancelled).toEqual(["2026-11-26"]);
+
+    // 수업 요일이 아닌 날·권한 없음은 막음
+    expect((await skip("2026-11-25", true)).status).toBe(400);
+    expect((await skip("2026-11-26", false, student)).status).toBe(403);
+
+    const undone = await skip("2026-11-26", false);
+    expect(undone.body.schedule.cancelled).toEqual([]);
+    expect(undone.body.schedule.upcoming[0]).toMatchObject({ date: "2026-11-26", dayNumbers: [3, 4, 5] });
   });
 });

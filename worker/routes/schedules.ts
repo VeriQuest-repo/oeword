@@ -3,14 +3,20 @@
 //   PUT    /api/students/:studentId/schedule    일정 저장 { bookId, weekdays, startDate, startDayNumber, daysPerTest? }
 //                                               범위를 직접 고칠 때도 이 요청으로 그 수업 날을 새 시작으로 저장합니다.
 //   DELETE /api/students/:studentId/schedule    일정 지우기
+//   PUT    /api/students/:studentId/schedule/skip  { date, cancelled } 휴강 (#72): cancelled=true 면 그날을 수업에서 빼고
+//                                               범위를 다음 수업으로 넘김, false 면 휴강 취소
 //   저장·지우기는 관리 권한이 있어야 합니다 (CLAUDE.md 4장).
 import { isoSeconds } from "../../src/lib/test";
 import {
   checkScheduleInput,
   type Lesson,
   type LessonView,
+  cancelledBetween,
+  isLessonDay,
+  isValidDate,
   lessonOn,
-  lessonsFrom,
+  lessonsBetween,
+  UPCOMING_DAYS,
   type Schedule,
   type ScheduleView,
   todayKst,
@@ -18,26 +24,25 @@ import {
 } from "../../src/lib/schedule";
 import { getBookRow, listDayRows } from "../db/book";
 import { getMember } from "../db/family";
-import { deleteSchedule, getSchedule, listSchedules, saveSchedule, type ScheduleRow } from "../db/schedule";
+import { deleteSchedule, getSchedule, listSchedules, listSkips, saveSchedule, type ScheduleRow, setSkip } from "../db/schedule";
 import { dispatch, fail, json, readJson, requireActor, type Route } from "./http";
 
-/** 오늘 다음으로 보여 줄 수업 수 */
-const UPCOMING_COUNT = 4;
-
-export function scheduleOf(row: ScheduleRow): Schedule {
+export function scheduleOf(row: ScheduleRow, skips: string[] = []): Schedule {
   return {
     bookId: row.book_id,
     weekdays: row.weekdays,
     startDate: row.start_date,
     startDayNumber: row.start_day_number,
     daysPerTest: row.days_per_test,
+    skips,
   };
 }
 
 /** 일정과 오늘을 화면 모양으로 바꿉니다. Day 번호는 단어장의 실제 Day 로 잇습니다. */
 export async function scheduleView(db: D1Database, familyId: number, row: ScheduleRow, now: Date): Promise<ScheduleView> {
-  const schedule = scheduleOf(row);
+  const schedule = scheduleOf(row, await listSkips(db, row.student_id));
   const today = todayKst(now);
+  const until = addDays(today, UPCOMING_DAYS);
   const dayIdOf = new Map((await listDayRows(db, familyId, row.book_id)).map((d) => [d.day_number, d.id]));
   const view = (lesson: Lesson): LessonView => ({
     ...lesson,
@@ -50,7 +55,8 @@ export async function scheduleView(db: D1Database, familyId: number, row: Schedu
     ...schedule,
     today,
     todayLesson: todayLesson ? view(todayLesson) : null,
-    upcoming: lessonsFrom(schedule, addDays(today, 1), UPCOMING_COUNT).map(view),
+    upcoming: lessonsBetween(schedule, addDays(today, 1), until).map(view),
+    cancelled: cancelledBetween(schedule, today, until),
   };
 }
 
@@ -94,6 +100,25 @@ export const SCHEDULE_ROUTES: Route[] = [
         if (!student || student.role !== "student") return fail(404, "student_not_found", "학생을 찾지 못했어요.");
         await deleteSchedule(db, student.id);
         return json({ ok: true });
+      },
+    },
+  },
+  {
+    pattern: "/api/students/:studentId/schedule/skip",
+    methods: {
+      // 휴강 남기기·취소 (#72). 수업 요일의 날만 휴강할 수 있습니다.
+      async PUT(request, db, now, { studentId }) {
+        const actor = await requireActor(request, db, now, { manage: true });
+        if (actor instanceof Response) return actor;
+        const row = await getSchedule(db, actor.familyId, studentId!);
+        if (!row) return fail(404, "schedule_not_found", "학원 일정을 찾지 못했어요.");
+        const body = (await readJson(request)) as { date?: unknown; cancelled?: unknown } | null;
+        const date = body?.date;
+        if (!isValidDate(date) || !isLessonDay(scheduleOf(row), date) || typeof body?.cancelled !== "boolean") {
+          return fail(400, "invalid_input", "학원 가는 날만 휴강할 수 있어요.");
+        }
+        await setSkip(db, row.student_id, date, body.cancelled);
+        return json({ schedule: await scheduleView(db, actor.familyId, row, now) });
       },
     },
   },

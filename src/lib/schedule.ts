@@ -4,6 +4,7 @@
 //   예: 화·목 수업, 시작 화요일 Day 4·5·6 → 목 Day 5·6·7 → 다음 화 Day 6·7·8 …
 // 시작 날짜(start_date)는 시작 범위로 시험 보는 수업 날이고, 그 뒤 수업마다 시작 Day 가 1씩 늘어납니다.
 // 범위를 직접 고치면 그 수업 날을 새 시작으로 삼습니다 (이후 수업도 고친 범위에서 이어서 밀림).
+// 휴강한 날(skips, #72)은 수업으로 세지 않아, 그날 범위가 다음 수업으로 그대로 넘어갑니다.
 // 날짜는 모두 한국 시간 기준 YYYY-MM-DD 입니다.
 import { DAY_NUMBER_MAX } from "./books";
 
@@ -22,7 +23,12 @@ export interface Schedule {
   startDate: string;
   startDayNumber: number;
   daysPerTest: number;
+  /** 휴강한 날 (YYYY-MM-DD, #72). 없으면 휴강 없음 */
+  skips?: readonly string[];
 }
+
+/** 미리 보여 주는 기간 (#72: 한 달) */
+export const UPCOMING_DAYS = 31;
 
 /** 수업 한 번과 그날 시험 범위 */
 export interface Lesson {
@@ -39,8 +45,10 @@ export interface ScheduleView extends Schedule {
   today: string;
   /** 오늘 수업이 있으면 오늘 수업 */
   todayLesson: LessonView | null;
-  /** 오늘 다음의 수업들 (가까운 것부터 몇 개) */
+  /** 오늘 다음의 수업들 (가까운 것부터, 한 달치). 휴강한 날은 빠집니다 */
   upcoming: LessonView[];
+  /** 오늘부터 한 달 안에 휴강한 날 (#72) */
+  cancelled: string[];
 }
 
 /** 범위 Day 번호를 실제 Day 로 이은 수업. 단어장에 아직 없는 Day 는 dayId 가 null 입니다. */
@@ -92,20 +100,25 @@ export function isLessonDay(schedule: Pick<Schedule, "weekdays">, date: string):
   return (schedule.weekdays & weekdayBit(weekdayOf(date))) !== 0;
 }
 
+/** 수업 요일이고 휴강하지 않은 날 */
+function isLesson(schedule: Pick<Schedule, "weekdays" | "skips">, date: string): boolean {
+  return isLessonDay(schedule, date) && !(schedule.skips ?? []).includes(date);
+}
+
 /** 범위 Day 번호들. 예: 시작 4, 3개 → [4, 5, 6] */
 export function rangeFrom(startDayNumber: number, daysPerTest: number): number[] {
   return Array.from({ length: daysPerTest }, (_, i) => startDayNumber + i);
 }
 
 /**
- * 그날 수업과 범위. 수업 요일이 아니거나 시작 날짜보다 앞이면 null.
- * 범위의 첫 Day = 시작 Day + (시작 날짜부터 그날 앞까지의 수업 수).
+ * 그날 수업과 범위. 수업 요일이 아니거나, 휴강했거나, 시작 날짜보다 앞이면 null.
+ * 범위의 첫 Day = 시작 Day + (시작 날짜부터 그날 앞까지의 수업 수, 휴강 뺌).
  */
 export function lessonOn(schedule: Schedule, date: string): Lesson | null {
-  if (!isLessonDay(schedule, date) || date < schedule.startDate) return null;
+  if (!isLesson(schedule, date) || date < schedule.startDate) return null;
   let passed = 0;
   for (let d = schedule.startDate; d < date; d = addDays(d, 1)) {
-    if (isLessonDay(schedule, d)) passed++;
+    if (isLesson(schedule, d)) passed++;
   }
   return {
     date,
@@ -125,7 +138,7 @@ export function lessonsFrom(schedule: Schedule, from: string, count: number): Le
   // 첫 수업만 시작 날짜부터 세고, 그 뒤로는 수업마다 1씩 늘립니다.
   let start: number | null = null;
   for (let i = 0; i < SEARCH_LIMIT_DAYS && lessons.length < count; i++) {
-    if (isLessonDay(schedule, date)) {
+    if (isLesson(schedule, date)) {
       start ??= lessonOn(schedule, date)!.dayNumbers[0]!;
       lessons.push({ date, weekday: weekdayOf(date), dayNumbers: rangeFrom(start, schedule.daysPerTest) });
       start++;
@@ -133,6 +146,27 @@ export function lessonsFrom(schedule: Schedule, from: string, count: number): Le
     date = addDays(date, 1);
   }
   return lessons;
+}
+
+/** from 부터 to 까지(양 끝 포함)의 수업. 휴강한 날은 빠집니다. */
+export function lessonsBetween(schedule: Schedule, from: string, to: string): Lesson[] {
+  const lessons: Lesson[] = [];
+  for (const lesson of lessonsFrom(schedule, from, 400)) {
+    if (lesson.date > to) break;
+    lessons.push(lesson);
+  }
+  return lessons;
+}
+
+/** from 부터 to 까지(양 끝 포함) 휴강한 수업 날 (시작 날짜 앞은 빼고) */
+export function cancelledBetween(schedule: Schedule, from: string, to: string): string[] {
+  // filter 가 만든 복사본을 정렬합니다 (toSorted 는 tsconfig lib ES2022 에 없음).
+  return (
+    (schedule.skips ?? [])
+      .filter((d) => d >= from && d <= to && d >= schedule.startDate && isLessonDay(schedule, d))
+      // oxlint-disable-next-line unicorn/no-array-sort
+      .sort()
+  );
 }
 
 /**
