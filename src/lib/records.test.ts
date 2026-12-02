@@ -82,16 +82,19 @@ describe("뜻 한 줄", () => {
   });
 });
 
+/** N차 시험 (20문제). correctCount 가 null 이면 아직 안 봄 */
+const attemptOf = (attempt: number, correctCount: number | null) => ({
+  id: attempt,
+  testNumber: attempt,
+  attempt,
+  finished: correctCount !== null,
+  correctCount: correctCount ?? 0,
+  total: 20,
+});
+
 describe("커트라인 시험 (#70)", () => {
   const root = { id: 1, testNumber: 1, testDate: "2026-12-02", dayLabels: ["Day 1"], passScore: 80 };
-  const t = (attempt: number, correctCount: number | null) => ({
-    id: attempt,
-    testNumber: attempt,
-    attempt,
-    finished: correctCount !== null,
-    correctCount: correctCount ?? 0,
-    total: 20,
-  });
+  const t = attemptOf;
   it("몇 번째에 통과했는지와 회차별 점수", () => {
     const r = cutoffRecord(root, [t(2, 17), t(1, 12)], "2026-12-02");
     expect(r).toMatchObject({ status: "passed", passedAt: 2 });
