@@ -143,11 +143,10 @@ describe("시험 만들기", () => {
 
   it("기본 문제 수 설정", async () => {
     const { db, guardian, student } = await setup();
-    expect((await call(db, "/api/settings", { cookie: student })).body).toEqual({ manageMode: "guardian", questionCount: 30 });
+    expect((await call(db, "/api/settings", { cookie: student })).body).toEqual({ questionCount: 30 });
     expect((await call(db, "/api/settings", { method: "PATCH", cookie: guardian, body: { questionCount: 45 } })).status).toBe(400);
     expect((await call(db, "/api/settings", { method: "PATCH", cookie: student, body: { questionCount: 40 } })).status).toBe(403);
     expect((await call(db, "/api/settings", { method: "PATCH", cookie: guardian, body: { questionCount: 40 } })).body).toEqual({
-      manageMode: "guardian",
       questionCount: 40,
     });
   });

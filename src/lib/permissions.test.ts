@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManage, canManageFamily, menuFor } from "./permissions";
+import { canManage, menuFor } from "./permissions";
 
 const labels = (role: "guardian" | "student", mode: "guardian" | "self") =>
   menuFor(role, mode).map((m) => m.label);
@@ -29,13 +29,8 @@ describe("메뉴", () => {
     ]);
   });
 
-  it("혼자 관리: 학생은 전체, 보호자는 홈·기록·설정 (관리 방식을 되돌릴 수 있게)", () => {
+  it("혼자 관리: 학생은 전체, 보호자는 홈·기록", () => {
     expect(labels("student", "self")).toEqual(labels("guardian", "guardian"));
-    expect(labels("guardian", "self")).toEqual(["홈", "기록", "설정"]);
-  });
-
-  it("관리 방식·구성원·가족 비밀번호는 관리 방식과 상관없이 보호자만", () => {
-    expect(canManageFamily("guardian")).toBe(true);
-    expect(canManageFamily("student")).toBe(false);
+    expect(labels("guardian", "self")).toEqual(["홈", "기록"]);
   });
 });

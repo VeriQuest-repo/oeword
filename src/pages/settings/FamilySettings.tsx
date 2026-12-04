@@ -1,76 +1,25 @@
 import { type FormEvent, useState } from "react";
 import { api, errorMessage } from "../../api";
-import { ChoiceButton, ConfirmButton, ErrorText, inputClass, OutlineButton, Panel, PrimaryButton, TextField } from "../../components/ui";
-import { MANAGE_MODE_LABEL, type ManageMode, type MemberRole } from "../../lib/permissions";
+import { ErrorText, inputClass, OutlineButton, Panel, PrimaryButton, TextField } from "../../components/ui";
+import type { MemberRole } from "../../lib/permissions";
 import { MEMBER_MAX_COUNT, type MemberSummary, NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordProblem } from "../../lib/session";
 
-// 설정 화면의 가족 칸 (#18): 관리 방식·구성원·가족 비밀번호. 관리 방식과 상관없이 보호자에게만 보입니다.
+// 설정 화면의 가족 칸 (#18): 구성원·가족 비밀번호.
 
 const ROLE_LABEL: Record<MemberRole, string> = { guardian: "보호자", student: "학생" };
 
-const MODE_DETAIL: Record<ManageMode, string> = {
-  guardian: "보호자가 단어장·시험 만들기·학원 일정을 관리해요. 학생은 외우기·시험·셀프 테스트만 봐요.",
-  self: "학생이 단어장·시험 만들기·학원 일정을 직접 관리해요. 보호자는 기록만 봐요.",
-};
-
-/** 관리 방식 (보호자 관리 / 혼자 관리). 바꾸면 메뉴와 권한이 바로 바뀝니다. */
-export function ManageModeSetting({ mode, onChange }: { mode: ManageMode; onChange: (mode: ManageMode) => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function choose(next: ManageMode) {
-    if (next === mode || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onChange(next);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">관리 방식</h2>
-        <p className="mt-1 text-base text-slate-500">
-          누가 단어장과 시험을 관리할지 정해요. 혼자 관리로 바꿔도 보호자는 여기서 언제든 되돌릴 수 있어요.
-        </p>
-      </div>
-      <Panel>
-        <ErrorText message={error} />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(["guardian", "self"] as const).map((m) => (
-            <ChoiceButton key={m} selected={mode === m} disabled={busy} onClick={() => choose(m)} className="h-full">
-              <span className="block text-lg">{MANAGE_MODE_LABEL[m]}</span>
-              <span className={`mt-1 block text-sm font-normal ${mode === m ? "text-indigo-100" : "text-slate-500"}`}>
-                {MODE_DETAIL[m]}
-              </span>
-            </ChoiceButton>
-          ))}
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-/** 구성원 추가·이름 고치기·지우기. */
+/** 구성원 추가·이름 고치기. 지우기는 기록이 함께 사라져서 만들지 않습니다 (2026-12-04 결정). */
 export function MembersSetting({
   members,
-  me,
   onChange,
 }: {
   members: MemberSummary[];
-  me: MemberSummary;
   onChange: (members: MemberSummary[]) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState<MemberRole>("student");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const guardians = members.filter((m) => m.role === "guardian").length;
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -95,18 +44,13 @@ export function MembersSetting({
       <div>
         <h2 className="text-xl font-bold text-slate-900">구성원</h2>
         <p className="mt-1 text-base text-slate-500">
-          시험·공부 기록이 있는 구성원은 기록을 지키려고 지울 수 없어요. 보호자는 한 명 이상 있어야 해요.
+          새 구성원은 "누가 쓰나요?"에 바로 나와요. 이름을 고쳐도 시험·공부 기록은 그대로예요.
         </p>
       </div>
       <Panel>
         <ul className="divide-y divide-slate-100">
           {members.map((m) => (
-            <MemberRow
-              key={m.id}
-              member={m}
-              removable={m.id !== me.id && !(m.role === "guardian" && guardians <= 1)}
-              onChange={onChange}
-            />
+            <MemberRow key={m.id} member={m} onChange={onChange} />
           ))}
         </ul>
         {members.length < MEMBER_MAX_COUNT ? (
@@ -158,11 +102,9 @@ function RolePicker({ value, onChange }: { value: MemberRole; onChange: (role: M
 
 function MemberRow({
   member,
-  removable,
   onChange,
 }: {
   member: MemberSummary;
-  removable: boolean;
   onChange: (members: MemberSummary[]) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -170,11 +112,11 @@ function MemberRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(action: () => Promise<{ members: MemberSummary[] }>) {
+  async function rename() {
     setBusy(true);
     setError(null);
     try {
-      await onChange((await action()).members);
+      await onChange((await api.renameMember(member.id, value)).members);
       setEditing(false);
     } catch (e) {
       setError(errorMessage(e));
@@ -189,7 +131,7 @@ function MemberRow({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => api.renameMember(member.id, value));
+            void rename();
           }}
           className="flex flex-wrap items-center gap-2"
         >
@@ -222,17 +164,9 @@ function MemberRow({
               {ROLE_LABEL[member.role]}
             </span>
           </p>
-          <div className="flex shrink-0 gap-2">
-            <OutlineButton onClick={() => setEditing(true)}>이름 고치기</OutlineButton>
-            {removable && (
-              <ConfirmButton
-                label="지우기"
-                confirmLabel="정말 지우기"
-                disabled={busy}
-                onConfirm={() => void run(() => api.deleteMember(member.id))}
-              />
-            )}
-          </div>
+          <OutlineButton onClick={() => setEditing(true)} className="shrink-0">
+            이름 고치기
+          </OutlineButton>
         </div>
       )}
       <ErrorText message={error} />

@@ -13,14 +13,13 @@ import {
 } from "../../lib/schedule";
 import type { MemberSummary, SessionResponse } from "../../lib/session";
 import { QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
-import { ManageModeSetting, MembersSetting, PasswordSetting } from "./FamilySettings";
+import { MembersSetting, PasswordSetting } from "./FamilySettings";
 import ScheduleEditor from "./ScheduleEditor";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
-// 설정 메뉴.
-// - 보호자(관리 방식과 상관없이): 관리 방식·구성원·가족 비밀번호 (#18)
-// - 관리 권한: 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14)
+// 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14), 구성원·가족 비밀번호 (#18).
+// 관리 방식 전환은 넣지 않습니다 (2026-12-04 결정: 보호자 관리 하나로 유지).
 export default function SettingsPage({
   session,
   onSessionChange,
@@ -28,29 +27,14 @@ export default function SettingsPage({
   session: Ready;
   onSessionChange: (session: SessionResponse) => void;
 }) {
-  const guardian = session.member.role === "guardian";
-
-  // 관리 방식·구성원이 바뀌면 메뉴·구성원 목록이 함께 바뀌므로 세션을 다시 받습니다.
-  async function refresh() {
-    onSessionChange(await api.session());
-  }
-
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
-      {guardian && (
-        <ManageModeSetting
-          mode={session.manageMode}
-          onChange={async (manageMode) => {
-            await api.updateSettings({ manageMode });
-            await refresh();
-          }}
-        />
-      )}
-      {session.canManage && <ScheduleSettings members={session.members} />}
-      {session.canManage && <QuestionCountSetting />}
-      {guardian && <MembersSetting members={session.members} me={session.member} onChange={refresh} />}
-      {guardian && <PasswordSetting />}
+      <ScheduleSettings members={session.members} />
+      <QuestionCountSetting />
+      {/* 구성원이 바뀌면 "누가 쓰나요?"·학생 목록이 함께 바뀌므로 세션을 다시 받습니다. */}
+      <MembersSetting members={session.members} onChange={async () => onSessionChange(await api.session())} />
+      <PasswordSetting />
     </div>
   );
 }

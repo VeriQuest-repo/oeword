@@ -1,5 +1,5 @@
 // API 응답·요청 읽기 도우미와 로그인·권한 확인. 여러 라우트 파일이 함께 씁니다.
-import { canManage, canManageFamily } from "../../src/lib/permissions";
+import { canManage } from "../../src/lib/permissions";
 import type { ApiError } from "../../src/lib/session";
 import { getMember, getSettings } from "../db/family";
 import type { Member } from "../db/types";
@@ -32,20 +32,19 @@ export interface Actor {
   familyId: number;
   member: Member;
   canManage: boolean;
-  /** 이 기기의 세션 (가족 비밀번호를 바꿀 때 이 기기만 남기려고) */
+  /** 이 기기의 세션 (가족 비밀번호를 바꿀 때 이 기기만 남기려고, #18) */
   tokenHash: string;
 }
 
 /**
  * 로그인하고 구성원까지 고른 사람을 찾습니다. 아니면 401 응답을 돌려줍니다.
  * manage 가 true 면 관리 권한(CLAUDE.md 4장 '역할이 아니라 권한')까지 확인해 없으면 403.
- * family 가 true 면 관리 방식·구성원·가족 비밀번호를 바꿀 수 있는 보호자인지 확인해 아니면 403 (#18).
  */
 export async function requireActor(
   request: Request,
   db: D1Database,
   now: Date,
-  options: { manage?: boolean; family?: boolean } = {},
+  options: { manage?: boolean } = {},
 ): Promise<Actor | Response> {
   const current = await currentSession(request, db, now);
   if (!current) return fail(401, "not_logged_in", "가족 비밀번호로 먼저 들어가 주세요.");
@@ -55,10 +54,7 @@ export async function requireActor(
   const manageMode = (await getSettings(db, familyId))?.manage_mode ?? "guardian";
   const actor = { familyId, member, canManage: canManage(member.role, manageMode), tokenHash: current.tokenHash };
   if (options.manage && !actor.canManage) {
-    return fail(403, "no_permission", "관리 권한이 없어요. 관리 방식이 바뀌었으면 화면을 새로 고쳐 주세요.");
-  }
-  if (options.family && !canManageFamily(member.role)) {
-    return fail(403, "no_permission", "보호자만 바꿀 수 있어요.");
+    return fail(403, "no_permission", "단어장을 고칠 권한이 없어요. 관리하는 사람에게 부탁해 주세요.");
   }
   return actor;
 }

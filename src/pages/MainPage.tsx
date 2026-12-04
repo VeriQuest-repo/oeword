@@ -38,7 +38,7 @@ export default function MainPage({
   };
   const item = session.menu.find((m) => m.key === current) ?? session.menu[0];
 
-  // 다른 기기에서 관리 방식·구성원·가족 비밀번호를 바꿨을 수 있어서, 화면으로 돌아올 때 세션을 다시 확인합니다 (#18).
+  // 다른 기기에서 구성원을 추가했거나 가족 비밀번호를 바꿨을 수 있어서(그러면 이 기기는 로그아웃), 화면으로 돌아올 때 세션을 다시 확인합니다 (#18).
   // 바뀐 게 있을 때만 갈아 끼워, 하던 화면이 괜히 다시 그려지지 않게 합니다.
   useEffect(() => {
     function check() {
@@ -161,7 +161,7 @@ export default function MainPage({
             members={session.members}
             onEditPaper={session.canManage ? (testId) => checkPaper(testId) : undefined}
           />
-        ) : item?.key === "settings" && (session.canManage || session.member.role === "guardian") ? (
+        ) : item?.key === "settings" && session.canManage ? (
           <SettingsPage session={session} onSessionChange={onChange} />
         ) : (
           <section>
@@ -179,5 +179,5 @@ export default function MainPage({
 /** 화면을 다시 그려야 할 만큼 세션이 바뀌었는지 비교하는 값 */
 function sessionKey(session: SessionResponse): string {
   if (session.state !== "ready") return session.state;
-  return JSON.stringify([session.member, session.members, session.manageMode, session.menu.map((m) => m.key)]);
+  return JSON.stringify([session.member, session.members, session.menu.map((m) => m.key)]);
 }
