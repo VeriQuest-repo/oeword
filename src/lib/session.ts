@@ -99,3 +99,18 @@ export function checkSetupInput(
 
   return { ok: true, input: { familyName: name, password, members: cleaned } };
 }
+
+/** 구성원 이름 검사 (#18 설정의 구성원 추가·이름 고치기). 앞뒤 공백을 정리한 이름 또는 문구. */
+export function checkMemberName(
+  value: unknown,
+  others: string[],
+): { ok: true; name: string } | { ok: false; message: string } {
+  if (typeof value !== "string") return { ok: false, message: "구성원 이름을 적어 주세요." };
+  const name = value.trim();
+  if (!name) return { ok: false, message: "구성원 이름을 적어 주세요." };
+  if (name.length > NAME_MAX_LENGTH) {
+    return { ok: false, message: `구성원 이름은 ${NAME_MAX_LENGTH}자까지 쓸 수 있어요.` };
+  }
+  if (others.includes(name)) return { ok: false, message: `"${name}"은(는) 이미 있는 이름이에요.` };
+  return { ok: true, name };
+}

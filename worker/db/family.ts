@@ -117,3 +117,28 @@ export async function updateSettings(
     .bind(changes.manageMode ?? null, changes.questionCount ?? null, familyId)
     .first<FamilySettings>();
 }
+
+/** 구성원 이름 고치기 (#18). 고친 구성원, 없으면 null. */
+export async function renameMember(
+  db: D1Database,
+  familyId: number,
+  memberId: number,
+  name: string,
+): Promise<Member | null> {
+  return db
+    .prepare(
+      `UPDATE member SET name = ? WHERE family_id = ? AND id = ?
+       RETURNING id, family_id, name, role, sort_order, created_at`,
+    )
+    .bind(name, familyId, memberId)
+    .first<Member>();
+}
+
+/** 새 구성원을 목록 맨 뒤에 붙일 때 쓰는 순서 값. */
+export async function nextMemberSortOrder(db: D1Database, familyId: number): Promise<number> {
+  const row = await db
+    .prepare("SELECT coalesce(max(sort_order), -1) + 1 AS n FROM member WHERE family_id = ?")
+    .bind(familyId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}

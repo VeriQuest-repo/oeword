@@ -71,3 +71,11 @@ export async function countLoginFailures(
 export async function clearLoginFailures(db: D1Database, familyId: number): Promise<void> {
   await db.prepare("DELETE FROM login_failure WHERE family_id = ?").bind(familyId).run();
 }
+
+/** 가족 비밀번호를 바꾸면 지금 기기의 세션만 남기고 다른 기기는 로그아웃합니다 (#18). */
+export async function deleteOtherSessions(db: D1Database, familyId: number, keepTokenHash: string): Promise<void> {
+  await db
+    .prepare("DELETE FROM session WHERE family_id = ? AND token_hash <> ?")
+    .bind(familyId, keepTokenHash)
+    .run();
+}

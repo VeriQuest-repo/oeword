@@ -32,6 +32,8 @@ export interface Actor {
   familyId: number;
   member: Member;
   canManage: boolean;
+  /** 이 기기의 세션 (가족 비밀번호를 바꿀 때 이 기기만 남기려고, #18) */
+  tokenHash: string;
 }
 
 /**
@@ -50,7 +52,7 @@ export async function requireActor(
   const member = memberId === null ? null : await getMember(db, familyId, memberId);
   if (!member) return fail(401, "member_not_chosen", "누가 쓰는지 먼저 골라 주세요.");
   const manageMode = (await getSettings(db, familyId))?.manage_mode ?? "guardian";
-  const actor = { familyId, member, canManage: canManage(member.role, manageMode) };
+  const actor = { familyId, member, canManage: canManage(member.role, manageMode), tokenHash: current.tokenHash };
   if (options.manage && !actor.canManage) {
     return fail(403, "no_permission", "단어장을 고칠 권한이 없어요. 관리하는 사람에게 부탁해 주세요.");
   }

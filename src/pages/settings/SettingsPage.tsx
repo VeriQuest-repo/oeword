@@ -11,12 +11,36 @@ import {
   todayKst,
   weekdaysLabel,
 } from "../../lib/schedule";
-import type { MemberSummary } from "../../lib/session";
+import type { MemberSummary, SessionResponse } from "../../lib/session";
 import { QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
+import { MembersSetting, PasswordSetting } from "./FamilySettings";
 import ScheduleEditor from "./ScheduleEditor";
 
-// 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14). 관리 방식은 다음 이슈(#18)에서 더합니다.
-export default function SettingsPage({ members }: { members: MemberSummary[] }) {
+type Ready = Extract<SessionResponse, { state: "ready" }>;
+
+// 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14), 구성원·가족 비밀번호 (#18).
+// 관리 방식 전환은 넣지 않습니다 (2026-12-04 결정: 보호자 관리 하나로 유지).
+export default function SettingsPage({
+  session,
+  onSessionChange,
+}: {
+  session: Ready;
+  onSessionChange: (session: SessionResponse) => void;
+}) {
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
+      <ScheduleSettings members={session.members} />
+      <QuestionCountSetting />
+      {/* 구성원이 바뀌면 "누가 쓰나요?"·학생 목록이 함께 바뀌므로 세션을 다시 받습니다. */}
+      <MembersSetting members={session.members} onChange={async () => onSessionChange(await api.session())} />
+      <PasswordSetting />
+    </div>
+  );
+}
+
+/** 학생별 학원 일정 (#13) */
+function ScheduleSettings({ members }: { members: MemberSummary[] }) {
   const students = members.filter((m) => m.role === "student");
   const [schedules, setSchedules] = useState<ScheduleView[] | null>(null);
   const [books, setBooks] = useState<BookSummary[] | null>(null);
@@ -36,10 +60,9 @@ export default function SettingsPage({ members }: { members: MemberSummary[] }) 
   }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
+    <section className="space-y-4">
       <ErrorText message={error} />
-      <section className="space-y-4">
+      <div className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900">학원 일정</h2>
           <p className="mt-1 text-base text-slate-500">
@@ -64,9 +87,8 @@ export default function SettingsPage({ members }: { members: MemberSummary[] }) 
             />
           ))
         )}
-      </section>
-      <QuestionCountSetting />
-    </div>
+      </div>
+    </section>
   );
 }
 

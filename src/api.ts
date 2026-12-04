@@ -1,6 +1,6 @@
 // 화면에서 /api/* 를 부르는 함수 (화면 전용, 서버에서는 쓰지 않음). 로그인·구성원 선택 (#3).
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
-import type { SessionResponse, SetupInput } from "./lib/session";
+import type { MemberSummary, SessionResponse, SetupInput } from "./lib/session";
 import type { StudyReport } from "./lib/records";
 import type { ReviewWords } from "./lib/review";
 import type { Schedule, ScheduleView } from "./lib/schedule";
@@ -122,6 +122,14 @@ export const api = {
     request<{ studentId: number; tests: TestSummary[] }>(`/api/tests?studentId=${studentId}&number=${testNumber}`, "GET"),
   savePaperResult: (testId: number, wrongPositions: number[]) =>
     request<TestDetail>(`/api/tests/${testId}/paper-result`, "PUT", { wrongPositions }),
+
+  // 구성원·가족 비밀번호 (#18, 관리 권한)
+  addMember: (name: string, role: MemberSummary["role"]) =>
+    request<{ members: MemberSummary[] }>("/api/members", "POST", { name, role }),
+  renameMember: (memberId: number, name: string) =>
+    request<{ members: MemberSummary[] }>(`/api/members/${memberId}`, "PATCH", { name }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: true }>("/api/family/password", "PUT", { currentPassword, newPassword }),
 
   // 공부 기록 (#17)
   studyReport: (studentId: number, end: string | null) =>
