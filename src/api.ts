@@ -1,6 +1,7 @@
 // 화면에서 /api/* 를 부르는 함수 (화면 전용, 서버에서는 쓰지 않음). 로그인·구성원 선택 (#3).
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
-import type { SessionResponse, SetupInput } from "./lib/session";
+import type { ManageMode } from "./lib/permissions";
+import type { MemberSummary, SessionResponse, SetupInput } from "./lib/session";
 import type { StudyReport } from "./lib/records";
 import type { ReviewWords } from "./lib/review";
 import type { Schedule, ScheduleView } from "./lib/schedule";
@@ -39,6 +40,12 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     throw new ApiRequestError(message, res.status);
   }
   return data as T;
+}
+
+/** 가족 설정: 관리 방식(#18)·스마트 출제 기본 문제 수(#14) */
+export interface FamilySettingsView {
+  manageMode: ManageMode;
+  questionCount: QuestionCount;
 }
 
 export const api = {
@@ -102,9 +109,9 @@ export const api = {
   deleteSchedule: (studentId: number) => request<{ ok: true }>(`/api/students/${studentId}/schedule`, "DELETE"),
 
   // 시험 만들기 (#14)
-  settings: () => request<{ questionCount: QuestionCount }>("/api/settings", "GET"),
-  updateSettings: (change: { questionCount: QuestionCount }) =>
-    request<{ questionCount: QuestionCount }>("/api/settings", "PATCH", change),
+  settings: () => request<FamilySettingsView>("/api/settings", "GET"),
+  updateSettings: (change: { questionCount?: QuestionCount; manageMode?: ManageMode }) =>
+    request<FamilySettingsView>("/api/settings", "PATCH", change),
   makeTest: (studentId: number, input: MakeTestInput) =>
     request<MadeTest>(`/api/students/${studentId}/tests`, "POST", input),
   /** 아직 안 본 시험. today: 오늘의 시험(학생 화면), paper: 출력한 시험(체크할 종이 시험) */
@@ -122,6 +129,15 @@ export const api = {
     request<{ studentId: number; tests: TestSummary[] }>(`/api/tests?studentId=${studentId}&number=${testNumber}`, "GET"),
   savePaperResult: (testId: number, wrongPositions: number[]) =>
     request<TestDetail>(`/api/tests/${testId}/paper-result`, "PUT", { wrongPositions }),
+
+  // 구성원·가족 비밀번호 (#18, 보호자만)
+  addMember: (name: string, role: MemberSummary["role"]) =>
+    request<{ members: MemberSummary[] }>("/api/members", "POST", { name, role }),
+  renameMember: (memberId: number, name: string) =>
+    request<{ members: MemberSummary[] }>(`/api/members/${memberId}`, "PATCH", { name }),
+  deleteMember: (memberId: number) => request<{ members: MemberSummary[] }>(`/api/members/${memberId}`, "DELETE"),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: true }>("/api/family/password", "PUT", { currentPassword, newPassword }),
 
   // 공부 기록 (#17)
   studyReport: (studentId: number, end: string | null) =>

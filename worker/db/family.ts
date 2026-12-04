@@ -117,3 +117,50 @@ export async function updateSettings(
     .bind(changes.manageMode ?? null, changes.questionCount ?? null, familyId)
     .first<FamilySettings>();
 }
+
+/** 구성원 이름 고치기 (#18). 고친 구성원, 없으면 null. */
+export async function renameMember(
+  db: D1Database,
+  familyId: number,
+  memberId: number,
+  name: string,
+): Promise<Member | null> {
+  return db
+    .prepare(
+      `UPDATE member SET name = ? WHERE family_id = ? AND id = ?
+       RETURNING id, family_id, name, role, sort_order, created_at`,
+    )
+    .bind(name, familyId, memberId)
+    .first<Member>();
+}
+
+/** 새 구성원을 목록 맨 뒤에 붙일 때 쓰는 순서 값. */
+export async function nextMemberSortOrder(db: D1Database, familyId: number): Promise<number> {
+  const row = await db
+    .prepare("SELECT coalesce(max(sort_order), -1) + 1 AS n FROM member WHERE family_id = ?")
+    .bind(familyId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/**
+ * 구성원에게 남은 공부 기록이 있는지 (#18). 시험·단어별 기록·외우기 완료 중 하나라도 있으면 true.
+ * 구성원을 지우면 이 기록이 모두 함께 지워지므로, 있으면 지우지 않습니다.
+ */
+export async function memberHasRecords(db: D1Database, memberId: number): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM test WHERE student_id = ?1)
+           OR EXISTS (SELECT 1 FROM word_stat WHERE student_id = ?1)
+           OR EXISTS (SELECT 1 FROM study_completion WHERE student_id = ?1) AS has`,
+    )
+    .bind(memberId)
+    .first<{ has: number }>();
+  return (row?.has ?? 0) === 1;
+}
+
+/** 구성원 지우기 (#18). 학원 일정 등 그 구성원의 데이터도 함께 지워집니다(ON DELETE CASCADE). */
+export async function deleteMember(db: D1Database, familyId: number, memberId: number): Promise<boolean> {
+  const result = await db.prepare("DELETE FROM member WHERE family_id = ? AND id = ?").bind(familyId, memberId).run();
+  return (result.meta.changes ?? 0) > 0;
+}

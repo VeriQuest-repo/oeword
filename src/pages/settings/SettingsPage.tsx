@@ -11,12 +11,52 @@ import {
   todayKst,
   weekdaysLabel,
 } from "../../lib/schedule";
-import type { MemberSummary } from "../../lib/session";
+import type { MemberSummary, SessionResponse } from "../../lib/session";
 import { QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
+import { ManageModeSetting, MembersSetting, PasswordSetting } from "./FamilySettings";
 import ScheduleEditor from "./ScheduleEditor";
 
-// 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14). 관리 방식은 다음 이슈(#18)에서 더합니다.
-export default function SettingsPage({ members }: { members: MemberSummary[] }) {
+type Ready = Extract<SessionResponse, { state: "ready" }>;
+
+// 설정 메뉴.
+// - 보호자(관리 방식과 상관없이): 관리 방식·구성원·가족 비밀번호 (#18)
+// - 관리 권한: 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14)
+export default function SettingsPage({
+  session,
+  onSessionChange,
+}: {
+  session: Ready;
+  onSessionChange: (session: SessionResponse) => void;
+}) {
+  const guardian = session.member.role === "guardian";
+
+  // 관리 방식·구성원이 바뀌면 메뉴·구성원 목록이 함께 바뀌므로 세션을 다시 받습니다.
+  async function refresh() {
+    onSessionChange(await api.session());
+  }
+
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
+      {guardian && (
+        <ManageModeSetting
+          mode={session.manageMode}
+          onChange={async (manageMode) => {
+            await api.updateSettings({ manageMode });
+            await refresh();
+          }}
+        />
+      )}
+      {session.canManage && <ScheduleSettings members={session.members} />}
+      {session.canManage && <QuestionCountSetting />}
+      {guardian && <MembersSetting members={session.members} me={session.member} onChange={refresh} />}
+      {guardian && <PasswordSetting />}
+    </div>
+  );
+}
+
+/** 학생별 학원 일정 (#13) */
+function ScheduleSettings({ members }: { members: MemberSummary[] }) {
   const students = members.filter((m) => m.role === "student");
   const [schedules, setSchedules] = useState<ScheduleView[] | null>(null);
   const [books, setBooks] = useState<BookSummary[] | null>(null);
@@ -36,10 +76,9 @@ export default function SettingsPage({ members }: { members: MemberSummary[] }) 
   }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">설정</h1>
+    <section className="space-y-4">
       <ErrorText message={error} />
-      <section className="space-y-4">
+      <div className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900">학원 일정</h2>
           <p className="mt-1 text-base text-slate-500">
@@ -64,9 +103,8 @@ export default function SettingsPage({ members }: { members: MemberSummary[] }) 
             />
           ))
         )}
-      </section>
-      <QuestionCountSetting />
-    </div>
+      </div>
+    </section>
   );
 }
 
