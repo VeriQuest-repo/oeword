@@ -14,13 +14,14 @@ import {
 import type { MemberSummary, SessionResponse } from "../../lib/session";
 import { QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
 import { MembersSetting, PasswordSetting } from "./FamilySettings";
+import ExportSetting from "./ExportSetting";
 import InstallSetting from "./InstallSetting";
 import ScheduleEditor from "./ScheduleEditor";
 
 type Ready = Extract<SessionResponse, { state: "ready" }>;
 
 // 설정 메뉴 (관리 권한): 학생별 학원 일정 (#13), 스마트 출제 기본 문제 수 (#14), 구성원·가족 비밀번호 (#18),
-// 홈 화면에 설치 (#19).
+// 홈 화면에 설치 (#19), 내 데이터 내려받기 (#86).
 // 관리 방식 전환은 넣지 않습니다 (2026-12-04 결정: 보호자 관리 하나로 유지).
 export default function SettingsPage({
   session,
@@ -38,6 +39,7 @@ export default function SettingsPage({
       <MembersSetting members={session.members} onChange={async () => onSessionChange(await api.session())} />
       <PasswordSetting />
       <InstallSetting />
+      <ExportSetting />
     </div>
   );
 }
