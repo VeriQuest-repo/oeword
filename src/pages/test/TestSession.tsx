@@ -44,6 +44,7 @@ export default function TestSession({
   }
 
   function submit() {
+    if (submitting) return;
     // 빈 문제가 있으면 한 번 더 눌러야 채점합니다.
     if (blanks > 0 && !confirmSubmit) {
       setConfirmSubmit(true);

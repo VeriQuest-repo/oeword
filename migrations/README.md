@@ -38,3 +38,9 @@ npx wrangler d1 migrations apply oeword --remote   # 배포 D1에 적용 (사람
 | --- | --- |
 | `study_completion` | 외우기 단계 완료 한 번 (학생, 단계 `blind`·`choice`·`write`, 방향, 단어 수, 시각) |
 | `study_completion_day` | 그 완료에 들어간 Day (Day별 완료 횟수는 이 표를 셈) |
+
+## 인덱스 (0006_retake_unique.sql)
+
+| 인덱스 | 내용 |
+| --- | --- |
+| `test_retake_attempt` | `test(retake_of, attempt)` UNIQUE. 같은 시험의 같은 차 재시험은 하나만 (#89). 만들기 전에 안 본 중복 재시험을 지웁니다 |
