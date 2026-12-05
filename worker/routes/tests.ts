@@ -207,13 +207,21 @@ export const TEST_ROUTES: Route[] = [
         }));
         let saved: { id: number; testNumber: number } | null = null;
         if (assigned) {
-          await finishTest(db, {
+          const first = await finishTest(db, {
             testId: assigned.id,
             studentId: actor.member.id,
             startedAt: value.startedAt,
             finishedAt,
             items: newItems,
           });
+          if (!first) {
+            // 채점을 여러 번 눌러 다른 요청이 먼저 저장했으면 그 결과를 그대로 돌려줍니다 (#89).
+            const done = await getTest(db, actor.familyId, assigned.id);
+            if (done) await settleCutoff(db, done, now);
+            const body = done && (await testDetail(db, actor.familyId, done));
+            if (!body) return fail(409, "test_finished", "이미 채점한 시험이에요.");
+            return json(body);
+          }
           saved = { id: assigned.id, testNumber: assigned.test_number };
         } else if (student) {
           saved = await createTest(db, {
@@ -426,6 +434,7 @@ export const TEST_ROUTES: Route[] = [
           dayIds: scope.dayIds,
           items,
         });
+        if (!made) throw new Error("시험을 저장하지 못했습니다.");
         const body: MadeTest = { id: made.id, testNumber: made.testNumber, total: items.length, counts };
         return json(body, { status: 201 });
       },
@@ -537,6 +546,7 @@ function retakeInfo(row: TestRow): RetakeInfo {
  * - 커트라인 미만이고 다음 차 시험이 없으면: 같은 단어를 순서만 섞어 재시험(N+1차)을 만듭니다. 시험 날짜는 오늘이라
  *   학생 '오늘의 시험'에 바로 뜨고, 그날 안 보면 다음 날 목록에서 빠집니다.
  * - 통과했는데 아직 안 본 다음 차 시험이 있으면(종이 시험 결과를 고친 경우): 그 재시험을 지웁니다.
+ * 여러 번 불려도 같은 차 재시험은 하나만 생깁니다 (#89, 0006 의 UNIQUE(retake_of, attempt)).
  */
 async function settleCutoff(
   db: D1Database,
@@ -570,6 +580,11 @@ async function settleCutoff(
     dayIds: (await listTestDays(db, [test.id])).map((d) => d.day_id),
     items,
   });
+  if (!made) {
+    // 동시에 들어온 다른 요청이 방금 같은 재시험을 만들었으면 그것을 씁니다 (#89).
+    const existing = await getAttempt(db, rootId, test.attempt + 1);
+    return { passed, retake: existing && retakeInfo(existing) };
+  }
   return { passed, retake: { id: made.id, testNumber: made.testNumber, attempt: test.attempt + 1, pending: true } };
 }
 

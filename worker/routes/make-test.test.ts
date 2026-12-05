@@ -4,7 +4,7 @@ import { call, familyWithCookies, NOW } from "./testing/api";
 
 // 직접 만든 짧은 예시 단어만 씁니다 (CLAUDE.md 6장).
 async function setup() {
-  const { db } = createTestDb();
+  const { db, sqlite } = createTestDb();
   const ctx = await familyWithCookies(db);
   const bookId = (await call(db, "/api/books", { method: "POST", body: { title: "예시 단어장" }, cookie: ctx.guardian })).body
     .book.id as number;
@@ -13,7 +13,38 @@ async function setup() {
   const words = Array.from({ length: 40 }, (_, i) => ({ text: `word${i}`, senses: [{ pos: "명사", meanings: [`뜻${i}`] }] }));
   await call(db, `/api/days/${d1}/words/bulk`, { method: "POST", body: { words: words.slice(0, 20) }, cookie: ctx.guardian });
   await call(db, `/api/days/${d2}/words/bulk`, { method: "POST", body: { words: words.slice(20) }, cookie: ctx.guardian });
-  return { db, ...ctx, bookId, d1, d2 };
+  return { db, sqlite, ...ctx, bookId, d1, d2 };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** 쿼리마다 한 번 다른 작업에 차례를 넘기는 D1. 동시에 들어온 요청이 실제처럼 섞여 실행됩니다 (#89). */
+function slowDb(db: D1Database): D1Database {
+  const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(stmt, {
+      get(target, key) {
+        if (key === "bind") return (...values: unknown[]) => wrap(target.bind(...values));
+        if (key === "first" || key === "all" || key === "run" || key === "raw") {
+          return async (...args: unknown[]) => {
+            await tick();
+            return (target[key] as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        }
+        return Reflect.get(target, key);
+      },
+    });
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === "prepare") return (sql: string) => wrap(target.prepare(sql));
+      if (key === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          await tick();
+          return target.batch(statements);
+        };
+      }
+      return Reflect.get(target, key);
+    },
+  });
 }
 
 const make = (dayIds: number[], extra: Record<string, unknown> = {}) => ({
@@ -209,6 +240,48 @@ describe("커트라인과 재시험 (#69)", () => {
     // 지난 결과를 다시 열면 다음 재시험이 함께 보임
     const opened = await call(db, `/api/tests/${made.body.id}`, { cookie: guardian });
     expect(opened.body).toMatchObject({ passed: false, retake: { attempt: 2, pending: false } });
+  });
+
+  it("채점을 여러 번 눌러 요청이 동시에 와도 한 번만 저장하고 재시험은 하나만 만든다 (#89)", async () => {
+    const { db, sqlite, guardian, student, kid, d1 } = await setup();
+    const made = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1], { mode: "full", passScore: 80 }),
+    });
+    // 1차 10/20 = 50점, 같은 답을 동시에 세 번 보냄
+    const sheet = (await call(db, `/api/tests/${made.body.id}/sheet`, { cookie: student })).body;
+    const body = {
+      testId: made.body.id,
+      mode: "full",
+      direction: "en_ko",
+      firstLetterHint: false,
+      dayIds: sheet.dayIds,
+      startedAt: "2026-11-24T04:50:00Z",
+      items: sheet.questions.map((q: Q, i: number) => ({
+        wordId: q.wordId,
+        direction: "en_ko",
+        answer: i < 10 ? { 명사: q.senses[0]!.meanings[0] } : {},
+      })),
+    };
+    // 실제 D1 처럼 쿼리마다 잠깐 기다리게 해서 세 요청이 서로 섞여 실행되게 함
+    const slow = slowDb(db);
+    const results = await Promise.all([1, 2, 3].map(() => call(slow, "/api/tests", { method: "POST", cookie: student, body })));
+    const ok = results.filter((r) => r.status < 300);
+    expect(ok.length).toBeGreaterThan(0);
+    // 늦게 온 요청은 같은 결과를 받거나 '이미 채점한 시험'(409)
+    expect(results.every((r) => r.status < 300 || r.status === 409)).toBe(true);
+    for (const r of ok) {
+      expect(r.body).toMatchObject({ passed: false, attempt: 1, retake: { attempt: 2, pending: true } });
+    }
+    expect(new Set(ok.map((r) => r.body.retake.id)).size).toBe(1);
+    const today = (await call(db, `/api/tests?studentId=${kid.id}&pending=today`, { cookie: student })).body.tests;
+    expect(today).toHaveLength(1);
+    // 단어별 기록도 한 번만 쌓임
+    const stat = sqlite
+      .prepare("SELECT sum(correct_count) AS correct, sum(wrong_count) AS wrong FROM word_stat WHERE student_id = ?")
+      .get(kid.id);
+    expect(stat).toEqual({ correct: 10, wrong: 10 });
   });
 
   it("종이로 본 시험도 결과를 넣으면 재시험이 생기고, 고쳐서 통과하면 안 본 재시험은 지운다", async () => {

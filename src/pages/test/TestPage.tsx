@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import type { MemberSummary } from "../../lib/session";
@@ -60,6 +60,8 @@ export default function TestPage({
   // 같은 기기에서 보던 시험 (앱을 닫았다 열어도 이어서 봄)
   const [saved, setSaved] = useState<TestDraft | null>(() => loadDraft(member.id));
   const [submitting, setSubmitting] = useState(false);
+  // 채점하기·Enter 를 빠르게 여러 번 눌러도 한 번만 보냅니다 (#89). state 는 다시 그려진 뒤에야 바뀌어 ref 로 바로 막습니다.
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // 학생은 자기 기록, 보호자는 고른 아이의 기록을 봅니다.
   const [historyOf, setHistoryOf] = useState<number | null>(
@@ -88,6 +90,8 @@ export default function TestPage({
   }
 
   async function submit(draft: TestDraft) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -112,6 +116,7 @@ export default function TestPage({
       // 채점하지 못하면 답은 그대로 남아 있어 다시 누를 수 있습니다.
       setError(errorMessage(e));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

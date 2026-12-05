@@ -32,6 +32,7 @@ export async function createTest(
       `INSERT INTO test (student_id, test_number, mode, direction, medium, first_letter_hint, created_by, created_at, finished_at)
        SELECT ?, coalesce(max(test_number), 0) + 1, ?, ?, 'screen', ?, ?, ?, ?
        FROM test WHERE student_id = ?
+       ON CONFLICT (retake_of, attempt) DO NOTHING
        RETURNING id, test_number`,
     )
     .bind(
@@ -83,7 +84,7 @@ export async function createPendingTest(
     dayIds: number[];
     items: { wordId: number; direction: ItemDirection }[];
   },
-): Promise<{ id: number; testNumber: number }> {
+): Promise<{ id: number; testNumber: number } | null> {
   // 모든 시험은 학생 화면으로 보냅니다 (12/2 대표 결정). 출력해서 종이로 보면 결과 입력 때 medium 을 paper 로 바꿉니다.
   const row = await db
     .prepare(
@@ -91,6 +92,7 @@ export async function createPendingTest(
          test_date, pass_score, retake_of, attempt)
        SELECT ?, coalesce(max(test_number), 0) + 1, ?, ?, 'screen', ?, ?, ?, ?, ?, ?, ?
        FROM test WHERE student_id = ?
+       ON CONFLICT (retake_of, attempt) DO NOTHING
        RETURNING id, test_number`,
     )
     .bind(
@@ -107,7 +109,11 @@ export async function createPendingTest(
       input.studentId,
     )
     .first<{ id: number; test_number: number }>();
-  if (!row) throw new Error("시험을 저장하지 못했습니다.");
+  if (!row) {
+    // 같은 시험의 같은 차 재시험이 이미 있으면 만들지 않습니다 (#89, 0006 의 UNIQUE(retake_of, attempt)).
+    if (input.retakeOf !== undefined) return null;
+    throw new Error("시험을 저장하지 못했습니다.");
+  }
   await db.batch([
     ...rowsInsert(db, "INSERT OR IGNORE INTO test_day (test_id, day_id) VALUES", input.dayIds.map((dayId) => [row.id, dayId]), ""),
     ...rowsInsert(
@@ -128,11 +134,16 @@ export async function createPendingTest(
 export async function finishTest(
   db: D1Database,
   input: { testId: number; studentId: number; startedAt: string; finishedAt: string; items: NewTestItem[] },
-): Promise<void> {
-  await db.batch([
-    db
-      .prepare("UPDATE test SET created_at = ?, finished_at = ? WHERE id = ? AND finished_at IS NULL")
-      .bind(input.startedAt, input.finishedAt, input.testId),
+): Promise<boolean> {
+  // 채점을 여러 번 눌러 요청이 동시에 와도 한 번만 저장합니다 (#89).
+  // 먼저 '끝남'으로 표시해 이 요청이 맡고, 이미 다른 요청이 맡았으면 아무것도 저장하지 않습니다.
+  const claimed = await db
+    .prepare("UPDATE test SET created_at = ?, finished_at = ? WHERE id = ? AND finished_at IS NULL")
+    .bind(input.startedAt, input.finishedAt, input.testId)
+    .run();
+  if (claimed.meta.changes === 0) return false;
+  try {
+    await db.batch([
     db.prepare("DELETE FROM test_item WHERE test_id = ?").bind(input.testId),
     ...rowsInsert(
       db,
@@ -141,7 +152,13 @@ export async function finishTest(
       "",
     ),
     ...wordStatStatements(db, input.studentId, input.finishedAt, input.items),
-  ]);
+    ]);
+  } catch (error) {
+    // 문항을 저장하지 못했으면 다시 풀 수 있게 '안 본 시험'으로 되돌립니다.
+    await db.prepare("UPDATE test SET finished_at = NULL WHERE id = ? AND finished_at = ?").bind(input.testId, input.finishedAt).run();
+    throw error;
+  }
+  return true;
 }
 
 /**
