@@ -141,3 +141,54 @@ describe("학원 일정 입력 검사", () => {
     expect(checkScheduleInput({ ...input, bookId: "1" })).toMatchObject({ ok: false });
   });
 });
+
+// #20 테스트 보강: 달·해 넘김, 휴강과 범위 고치기가 함께 있을 때
+describe("달·해 넘김과 겹친 설정 (#20)", () => {
+  const yearEnd: Schedule = { bookId: 1, weekdays: TUE_THU, startDate: "2026-12-29", startDayNumber: 10, daysPerTest: 3 };
+
+  it("연말에서 새해로 넘어가도 범위가 이어진다", () => {
+    expect(lessonsFrom(yearEnd, "2026-12-29", 3).map((l) => [l.date, l.dayNumbers[0]])).toEqual([
+      ["2026-12-29", 10],
+      ["2026-12-31", 11],
+      ["2027-01-05", 12],
+    ]);
+    expect(lessonOn(yearEnd, "2027-01-07")?.dayNumbers).toEqual([13, 14, 15]);
+  });
+
+  it("한국 시간 새해 0시에 오늘이 바뀐다", () => {
+    expect(todayKst(new Date("2026-12-31T14:59:59Z"))).toBe("2026-12-31");
+    expect(todayKst(new Date("2026-12-31T15:00:00Z"))).toBe("2027-01-01");
+  });
+
+  it("윤년 2월 29일과 달 끝을 건너뛰지 않는다", () => {
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDays("2028-02-29", 1)).toBe("2028-03-01");
+    expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
+    expect(isValidDate("2028-02-29")).toBe(true);
+    expect(isValidDate("2027-02-29")).toBe(false);
+  });
+
+  it("휴강한 뒤 범위를 고치면, 고친 날부터 고친 범위로 다시 밀린다", () => {
+    // 12/3(목) 휴강 → 12/8(화)가 Day 5. 그 뒤 12/10(목)을 Day 9 로 고침.
+    const skipped: Schedule = { ...base, skips: ["2026-12-03"] };
+    expect(lessonOn(skipped, "2026-12-08")?.dayNumbers[0]).toBe(5);
+    const fixed = reanchor(skipped, "2026-12-10", 9);
+    expect(lessonsFrom(fixed, "2026-12-08", 3).map((l) => [l.date, l.dayNumbers[0]])).toEqual([
+      ["2026-12-10", 9],
+      ["2026-12-15", 10],
+      ["2026-12-17", 11],
+    ]);
+    // 고친 날 뒤의 휴강도 그대로 반영된다
+    const later = { ...fixed, skips: [...fixed.skips!, "2026-12-15"] };
+    expect(lessonOn(later, "2026-12-17")?.dayNumbers[0]).toBe(10);
+  });
+
+  it("한 달 보기에서 휴강한 날은 수업에서 빠지고 휴강 목록에만 남는다", () => {
+    const skipped: Schedule = { ...base, skips: ["2026-12-03", "2026-12-24", "2026-12-05"] };
+    const dates = lessonsBetween(skipped, "2026-12-01", "2026-12-31").map((l) => l.date);
+    expect(dates).not.toContain("2026-12-03");
+    expect(dates).not.toContain("2026-12-24");
+    // 12/5(토)는 수업 요일이 아니므로 휴강 목록에도 없다
+    expect(cancelledBetween(skipped, "2026-12-01", "2026-12-31")).toEqual(["2026-12-03", "2026-12-24"]);
+  });
+});

@@ -153,3 +153,65 @@ describe("한→영 채점", () => {
     expect(gradeKoEn("present", "  ")).toBe(false);
   });
 });
+
+// #20 테스트 보강: 규칙 여러 개가 한 답에 겹칠 때
+describe("규칙이 겹칠 때 (#20)", () => {
+  const give = [{ pos: "동사", meanings: ["(~을) 주다", "제공하다"] }];
+
+  it("한 칸에 뜻 여러 개 + 괄호 생략: 적은 뜻이 모두 단어장 뜻이면 정답", () => {
+    expect(gradeEnKo(give, ["주다, 제공하다"]).correct).toBe(true);
+    expect(gradeEnKo(give, ["~을 주다, 제공하다"]).correct).toBe(true);
+    expect(gradeEnKo(give, ["(~을) 주다,제공하다"]).correct).toBe(true);
+  });
+
+  it("한 칸에 뜻 여러 개 중 어미가 다른 뜻이 하나라도 있으면 틀림", () => {
+    expect(gradeEnKo(give, ["주다, 제공한"]).correct).toBe(false);
+    expect(gradeEnKo(give, ["주는, 제공하다"]).correct).toBe(false);
+  });
+
+  it("세미콜론·전각 쉼표·모점으로 나눠 적어도 쉼표와 같다", () => {
+    expect(isSenseCorrect("주다; 제공하다", give[0]!.meanings)).toBe(true);
+    expect(isSenseCorrect("주다，제공하다", give[0]!.meanings)).toBe(true);
+    expect(isSenseCorrect("주다、제공하다", give[0]!.meanings)).toBe(true);
+    expect(isSenseCorrect("주다; 선물", give[0]!.meanings)).toBe(false);
+  });
+
+  it("같은 뜻을 두 번 적어도 정답", () => {
+    expect(isSenseCorrect("주다, 주다", give[0]!.meanings)).toBe(true);
+  });
+
+  it("괄호 안에 쉼표가 있는 뜻도 괄호째 쓰거나 빼거나 모두 정답", () => {
+    const meanings = ["(~에게, ~을) 주다"];
+    expect(isSenseCorrect("주다", meanings)).toBe(true);
+    expect(isSenseCorrect("~에게, ~을 주다", meanings)).toBe(true);
+    expect(isSenseCorrect("(~에게, ~을) 주다", meanings)).toBe(true);
+    expect(isSenseCorrect("에게", meanings)).toBe(false);
+  });
+
+  it("품사가 셋이면 셋 모두 맞혀야 정답, 틀린 품사만 알려 준다", () => {
+    const light = [
+      { pos: "명사", meanings: ["빛"] },
+      { pos: "형용사", meanings: ["가벼운", "밝은"] },
+      { pos: "동사", meanings: ["(불을) 켜다"] },
+    ];
+    expect(gradeEnKo(light, ["빛", "밝은", "켜다"]).correct).toBe(true);
+    const grade = gradeEnKo(light, ["빛", "가볍다", "불을 켜다"]);
+    expect(grade.correct).toBe(false);
+    expect(grade.senses.map((s) => s.correct)).toEqual([true, false, true]);
+  });
+
+  it("같은 뜻이 두 품사에 있으면 각 칸에서 따로 정답", () => {
+    const close = [
+      { pos: "형용사", meanings: ["가까운"] },
+      { pos: "부사", meanings: ["가까이", "가까운"] },
+    ];
+    expect(gradeEnKo(close, ["가까운", "가까운"]).correct).toBe(true);
+    expect(gradeEnKo(close, ["가까이", "가까운"]).correct).toBe(false);
+  });
+
+  it("답 칸이 남아도 단어장 품사만 채점한다", () => {
+    const grade = gradeEnKo(give, ["주다", "아무 말"]);
+    expect(grade.correct).toBe(true);
+    expect(grade.senses).toHaveLength(1);
+  });
+});

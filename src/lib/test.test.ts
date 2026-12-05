@@ -123,3 +123,39 @@ describe("점수·커트라인 (#68)", () => {
     expect(attemptLabel({ testNumber: 14, attempt: 2 })).toBe("14회 재시험(2차)");
   });
 });
+
+const passed = (passScore: number, correctCount: number, total: number) => passedOf({ passScore, correctCount, total });
+
+// #20 테스트 보강: 커트라인 경계
+describe("커트라인 경계 (#20)", () => {
+
+  it("30·40·50문제에서 커트라인 80점 바로 위·아래", () => {
+    expect([passed(80, 24, 30), passed(80, 23, 30)]).toEqual([true, false]);
+    expect([passed(80, 32, 40), passed(80, 31, 40)]).toEqual([true, false]);
+    expect([passed(80, 40, 50), passed(80, 39, 50)]).toEqual([true, false]);
+  });
+
+  it("화면에 보이는 점수(반올림)로 판단한다: 79.5점은 80점으로 보이고 통과", () => {
+    expect(scoreOf(159, 200)).toBe(80);
+    expect(passed(80, 159, 200)).toBe(true);
+    expect(scoreOf(158, 200)).toBe(79);
+    expect(passed(80, 158, 200)).toBe(false);
+  });
+
+  it("재시험처럼 문제가 적어도 같은 기준", () => {
+    expect([passed(80, 4, 5), passed(80, 3, 5)]).toEqual([true, false]);
+    expect(passed(80, 1, 1)).toBe(true);
+    expect(passed(80, 0, 1)).toBe(false);
+  });
+
+  it("커트라인 0점은 늘 통과, 100점은 다 맞혀야 통과", () => {
+    expect(passed(0, 0, 30)).toBe(true);
+    expect(passed(100, 30, 30)).toBe(true);
+    expect(passed(100, 29, 30)).toBe(false);
+  });
+
+  it("재시험 3차 이상도 차수를 붙인다", () => {
+    expect(attemptLabel({ testNumber: 7, attempt: 3 })).toBe("7회 재시험(3차)");
+    expect(attemptLabel({ testNumber: 7, attempt: 10 })).toBe("7회 재시험(10차)");
+  });
+});
