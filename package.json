@@ -10,7 +10,9 @@
     "lint": "oxlint",
     "test": "vitest run",
     "cf-typegen": "wrangler types",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "backup": "node scripts/backup.mjs",
+    "backup:check": "node scripts/backup.mjs check"
   },
   "dependencies": {
     "react": "^19.3.1",

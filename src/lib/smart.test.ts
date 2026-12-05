@@ -80,3 +80,61 @@ describe("시험 만들기 입력 검사", () => {
     expect(checkMakeTestInput({ ...ok, dayIds: [] })).toMatchObject({ ok: false });
   });
 });
+
+const seenStats = (list: StudyCard[]) =>
+  new Map(list.map((c, i) => [c.key, stat(true, `2026-11-${String(1 + (i % 28)).padStart(2, "0")}T00:00:00Z`)] as const));
+
+// #20 테스트 보강: 문제 수별 몫과 경계
+describe("스마트 출제 경계 (#20)", () => {
+
+  it("맞힌 단어 몫은 문제 수의 1/5: 30문제 6개, 40문제 8개, 50문제 10개", () => {
+    const seen = cards("o", 60);
+    const stats = seenStats(seen);
+    const pool = [...cards("n", 60), ...seen];
+    expect(pickSmart(pool, stats, 30).counts).toEqual({ wrong: 0, new: 24, old: 6 });
+    expect(pickSmart(pool, stats, 40).counts).toEqual({ wrong: 0, new: 32, old: 8 });
+    expect(pickSmart(pool, stats, 50).counts).toEqual({ wrong: 0, new: 40, old: 10 });
+  });
+
+  it("틀린 단어가 문제 수와 딱 같으면 틀린 단어만 낸다", () => {
+    const wrong = cards("w", 30);
+    const stats = new Map<string, KeyStat>([
+      ...wrong.map((c) => [c.key, stat(false, "2026-11-29T00:00:00Z")] as const),
+      ...seenStats(cards("o", 10)),
+    ]);
+    const result = pickSmart([...wrong, ...cards("n", 10), ...cards("o", 10)], stats, 30);
+    expect(result.cards).toHaveLength(30);
+    expect(result.counts).toEqual({ wrong: 30, new: 0, old: 0 });
+  });
+
+  it("틀린 단어는 많이 틀린 것부터 앞에 고르고, 모두 들어간다", () => {
+    const wrong = cards("w", 5);
+    const stats = new Map(wrong.map((c, i) => [c.key, stat(false, "2026-11-29T00:00:00Z", i + 1)] as const));
+    const result = pickSmart(wrong, stats, 30);
+    expect(sorted(result.cards.map((c) => c.key))).toEqual(sorted(wrong.map((c) => c.key)));
+    expect(result.cards.every((c) => c.reason === "wrong")).toBe(true);
+  });
+
+  it("범위에 단어가 없으면 빈 시험", () => {
+    expect(pickSmart([], new Map(), 30)).toEqual({ cards: [], counts: { wrong: 0, new: 0, old: 0 } });
+  });
+
+  it("맞힌 단어만 있으면 오래 안 본 것부터 문제 수만큼", () => {
+    const seen = cards("o", 40);
+    const stats = seenStats(seen);
+    const result = pickSmart(seen, stats, 30);
+    expect(result.counts).toEqual({ wrong: 0, new: 0, old: 30 });
+    const newest = Math.max(...result.cards.map((c) => Date.parse(stats.get(c.key)!.lastSeenAt)));
+    const left = seen.filter((c) => !result.cards.some((p) => p.key === c.key));
+    expect(left.every((c) => Date.parse(stats.get(c.key)!.lastSeenAt) >= newest)).toBe(true);
+  });
+
+  it("같은 범위·같은 기록이면 고르는 단어 수는 늘 같다 (섞는 순서만 다름)", () => {
+    const seen = cards("o", 20);
+    const pool = [...cards("n", 20), ...seen];
+    const a = pickSmart(pool, seenStats(seen), 30, () => 0.1);
+    const b = pickSmart(pool, seenStats(seen), 30, () => 0.9);
+    expect(a.counts).toEqual(b.counts);
+    expect(a.cards).toHaveLength(30);
+  });
+});
