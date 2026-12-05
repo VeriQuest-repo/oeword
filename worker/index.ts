@@ -1,6 +1,7 @@
 import { BUILD_HEADER, BUILD_ID } from "../src/lib/build";
 import { checkDatabase } from "./db/health";
 import { handleBookApi } from "./routes/books";
+import { handleExportApi } from "./routes/export";
 import { handleRecordApi } from "./routes/records";
 import { handleScheduleApi } from "./routes/schedules";
 import { handleSessionApi } from "./routes/session";
@@ -44,6 +45,9 @@ export async function handleApi(request: Request, env: Env, now: Date = new Date
 
   const settings = await handleSettingsApi(request, env.DB, now);
   if (settings) return settings;
+
+  const exported = await handleExportApi(request, env.DB, now);
+  if (exported) return exported;
 
   if (url.pathname === "/api/health") {
     if (request.method !== "GET") {
