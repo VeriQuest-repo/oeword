@@ -130,6 +130,14 @@ describe("시험 만들기", () => {
     expect(
       (await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: guardian, body: make([d1], { passScore: 120 }) })).status,
     ).toBe(400);
+    // 지난 날짜(어제)는 막음 (#82): 화면을 켜 둔 채 날이 바뀌어 남은 어제 날짜
+    const past = await call(db, `/api/students/${kid.id}/tests`, {
+      method: "POST",
+      cookie: guardian,
+      body: make([d1], { testDate: "2026-11-23" }),
+    });
+    expect(past.status).toBe(400);
+    expect(past.body).toMatchObject({ error: "past_test_date" });
 
     // 학생은 시험을 만들거나 지울 수 없음 (보호자 관리)
     expect((await call(db, `/api/students/${kid.id}/tests`, { method: "POST", cookie: student, body: make([d1]) })).status).toBe(403);
