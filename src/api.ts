@@ -1,4 +1,5 @@
 // 화면에서 /api/* 를 부르는 함수 (화면 전용, 서버에서는 쓰지 않음). 로그인·구성원 선택 (#3).
+import { BUILD_HEADER, isNewerBuild } from "./lib/build";
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
 import type { MemberSummary, SessionResponse, SetupInput } from "./lib/session";
 import type { StudyReport } from "./lib/records";
@@ -19,6 +20,23 @@ export class ApiRequestError extends Error {
   }
 }
 
+// 서버가 이 화면보다 새 버전이면 알려 줄 곳 (#82). 화면 맨 위 "새 버전이 있어요" 띠가 듣습니다.
+const newVersionListeners = new Set<() => void>();
+let newVersionSeen = false;
+
+/** 새 버전이 배포된 걸 알게 되면 부릅니다. 이미 알았으면 바로 부릅니다. 돌려준 함수로 그만 듣습니다. */
+export function onNewVersion(listener: () => void): () => void {
+  newVersionListeners.add(listener);
+  if (newVersionSeen) listener();
+  return () => newVersionListeners.delete(listener);
+}
+
+function checkBuild(res: Response) {
+  if (newVersionSeen || !isNewerBuild(res.headers.get(BUILD_HEADER))) return;
+  newVersionSeen = true;
+  for (const listener of newVersionListeners) listener();
+}
+
 async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -30,6 +48,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
   } catch {
     throw new ApiRequestError("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.", 0);
   }
+  checkBuild(res);
   const data = (await res.json().catch(() => null)) as unknown;
   if (!res.ok) {
     const message =

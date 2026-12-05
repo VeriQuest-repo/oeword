@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ConfirmButton, ErrorText, Panel, PrimaryButton } from "../../components/ui";
 import { type BookDetail, type BookSummary, dayLabel } from "../../lib/books";
-import { type LessonView, rangeLabel, relativeDateLabel, type ScheduleView, todayKst } from "../../lib/schedule";
+import { useTodayKst } from "../../components/useTodayKst";
+import { type LessonView, rangeLabel, relativeDateLabel, type ScheduleView } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
 import { DEFAULT_PASS_SCORE, type MadeTest, QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
 import { DIRECTION_LABELS, type TestDirection, type TestSummary } from "../../lib/test";
@@ -49,16 +50,28 @@ export default function MakeTestPage({
   const [books, setBooks] = useState<BookSummary[] | null>(null);
   const [defaultCount, setDefaultCount] = useState<QuestionCount>(30);
   const [error, setError] = useState<string | null>(null);
+  // 화면을 켜 둔 채 날이 바뀌면 학원 일정(오늘·다음 수업)을 다시 불러옵니다 (#82).
+  const [today, checkToday] = useTodayKst();
 
   useEffect(() => {
+    let alive = true;
     Promise.all([api.schedules(), api.books(), api.settings()])
       .then(([s, b, settings]) => {
+        if (!alive) return;
+        setError(null);
         setSchedules(s.schedules);
         setBooks(b.books);
         setDefaultCount(settings.questionCount);
       })
-      .catch((e) => setError(errorMessage(e)));
-  }, []);
+      .catch((e) => {
+        if (alive) setError(errorMessage(e));
+      });
+    return () => {
+      alive = false;
+    };
+    // 날이 바뀌면(today) 학원 일정의 오늘·다음 수업이 달라지므로 다시 불러옵니다.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- today 는 다시 불러올 때를 정하는 값
+  }, [today]);
 
   return (
     <div className="space-y-6">
@@ -89,6 +102,8 @@ export default function MakeTestPage({
           schedule={schedules.find((s) => s.studentId === studentId) ?? null}
           books={books.filter((b) => !b.archived)}
           defaultCount={defaultCount}
+          today={today}
+          checkToday={checkToday}
           onPrint={onPrint}
           onCheckPaper={onCheckPaper}
         />
@@ -102,6 +117,8 @@ function MakeTestForm({
   schedule,
   books,
   defaultCount,
+  today,
+  checkToday,
   onPrint,
   onCheckPaper,
 }: {
@@ -109,6 +126,10 @@ function MakeTestForm({
   schedule: ScheduleView | null;
   books: BookSummary[];
   defaultCount: QuestionCount;
+  /** 한국 날짜 오늘. 화면을 켜 둔 채 날이 바뀌면 바뀝니다 (#82). */
+  today: string;
+  /** 지금 날짜를 다시 확인해 돌려줍니다. */
+  checkToday: () => string;
   onPrint?: (testId: number) => void;
   onCheckPaper?: (testId: number) => void;
 }) {
@@ -117,16 +138,19 @@ function MakeTestForm({
     ? [...(schedule.todayLesson ? [schedule.todayLesson] : []), ...schedule.upcoming.slice(0, 1)]
     : [];
   const first = schedule?.upcoming[0] ?? schedule?.todayLesson ?? null;
-  const [now] = useState(() => todayKst(new Date()));
-  const today = schedule?.today ?? now;
 
-  const [bookId, setBookId] = useState<number | null>(
-    schedule?.bookId ?? (books.length === 1 ? books[0]!.id : null),
-  );
-  const [detail, setDetail] = useState<BookDetail | null>(null);
-  const [picked, setPicked] = useState<number[]>(first ? dayIdsOf(first) : []);
+  // 범위: 직접 고르기 전에는 학원 일정의 제안 범위를 따라갑니다. 그래서 화면을 켜 둔 채 날이 바뀌어
+  // 일정을 다시 불러오면 새 제안 범위로 바뀝니다 (#82). 직접 고르면(null 이 아니면) 그대로 둡니다.
+  const [chosenBookId, setChosenBookId] = useState<number | null>(null);
+  const [chosenDays, setChosenDays] = useState<number[] | null>(null);
+  const bookId = chosenBookId ?? schedule?.bookId ?? (books.length === 1 ? books[0]!.id : null);
+  const picked = chosenDays ?? (first ? dayIdsOf(first) : []);
+  const [loaded, setLoaded] = useState<BookDetail | null>(null);
+  const detail = loaded?.book.id === bookId ? loaded : null;
   // 기본값 (12/2 대표 결정): 시험 날짜 오늘, 커트라인 80점, 문제 수 전체, 형식 한→영
-  const [testDate, setTestDate] = useState(today);
+  // 시험 날짜: 직접 고른 날이 지나면(화면을 켜 둔 채 날이 바뀌면) 오늘로 돌아갑니다 (#82).
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  const testDate = chosenDate !== null && chosenDate >= today ? chosenDate : today;
   const [passScore, setPassScore] = useState(DEFAULT_PASS_SCORE);
   const [amount, setAmount] = useState<Amount>({ mode: "full" });
   const [direction, setDirection] = useState<TestDirection>("ko_en");
@@ -138,10 +162,18 @@ function MakeTestForm({
 
   useEffect(() => {
     if (bookId === null) return;
+    let alive = true;
     api
       .book(bookId)
-      .then(setDetail)
-      .catch((e) => setError(errorMessage(e)));
+      .then((d) => {
+        if (alive) setLoaded(d);
+      })
+      .catch((e) => {
+        if (alive) setError(errorMessage(e));
+      });
+    return () => {
+      alive = false;
+    };
   }, [bookId]);
 
   const days = detail?.days ?? [];
@@ -149,22 +181,28 @@ function MakeTestForm({
   const wordCount = pickedDays.reduce((sum, d) => sum + d.wordCount, 0);
 
   function chooseBook(id: number) {
-    if (id === bookId) return;
-    setDetail(null);
-    setPicked([]);
-    setBookId(id);
+    setChosenBookId(id);
+    if (id !== bookId) setChosenDays([]);
+    else setChosenDays(picked);
   }
 
   function chooseLesson(lesson: LessonView) {
-    if (schedule && schedule.bookId !== bookId) chooseBook(schedule.bookId);
-    setPicked(dayIdsOf(lesson));
+    if (schedule) setChosenBookId(schedule.bookId);
+    setChosenDays(dayIdsOf(lesson));
   }
 
   function toggle(dayId: number) {
-    setPicked((list) => (list.includes(dayId) ? list.filter((id) => id !== dayId) : [...list, dayId]));
+    setChosenBookId(bookId);
+    setChosenDays(picked.includes(dayId) ? picked.filter((id) => id !== dayId) : [...picked, dayId]);
   }
 
   async function make(print: boolean) {
+    // 켜 둔 화면에서 날이 바뀌었으면 시험 날짜·범위를 오늘 기준으로 맞춘 뒤 다시 확인받습니다 (#82).
+    if (checkToday() !== today) {
+      setMade(null);
+      setError("날짜가 바뀌어서 시험 날짜와 학원 범위를 오늘 기준으로 다시 맞췄어요. 확인하고 다시 눌러 주세요.");
+      return;
+    }
     setBusy(true);
     setError(null);
     setMade(null);
@@ -200,7 +238,9 @@ function MakeTestForm({
               id="test-date"
               type="date"
               value={testDate}
-              onChange={(e) => e.target.value && setTestDate(e.target.value)}
+              min={today}
+              // 지난 날짜는 학생 '오늘의 시험'에 뜨지 않아 고를 수 없게 합니다 (#82). 달력이 min 을 무시하는 기기도 있어 한 번 더 거릅니다.
+              onChange={(e) => e.target.value && e.target.value >= today && setChosenDate(e.target.value)}
               className="min-h-14 w-full rounded-2xl border border-slate-300 bg-white px-4 text-lg text-slate-900 focus:border-indigo-500 focus:outline-none sm:max-w-xs"
             />
             <p className="mt-2 text-base text-slate-500">

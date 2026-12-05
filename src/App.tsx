@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import NewVersionBanner from "./components/NewVersionBanner";
 import type { SessionResponse } from "./lib/session";
 import LoginPage from "./pages/LoginPage";
 import MainPage from "./pages/MainPage";
@@ -11,7 +12,12 @@ import SetupPage from "./pages/SetupPage";
 export default function App() {
   // "다시 시도"를 누르면 key 가 바뀌어 처음부터 다시 불러옵니다.
   const [attempt, setAttempt] = useState(0);
-  return <SessionRoot key={attempt} onRetry={() => setAttempt((n) => n + 1)} />;
+  return (
+    <>
+      <NewVersionBanner />
+      <SessionRoot key={attempt} onRetry={() => setAttempt((n) => n + 1)} />
+    </>
+  );
 }
 
 function SessionRoot({ onRetry }: { onRetry: () => void }) {

@@ -386,6 +386,11 @@ export const TEST_ROUTES: Route[] = [
         const input = checkMakeTestInput(await readJson(request));
         if (!input.ok) return fail(400, "invalid_input", input.message);
         const { value } = input;
+        // 지난 날짜 시험은 학생 '오늘의 시험'에 뜨지 않아 만들어도 소용이 없습니다 (#82).
+        // 화면을 켜 둔 채 날이 바뀌면 어제 날짜가 남아 있을 수 있어서 서버에서도 막습니다.
+        if (value.testDate < todayKst(now)) {
+          return fail(400, "past_test_date", "지난 날짜로는 시험을 만들 수 없어요. 시험 날짜를 다시 골라 주세요.");
+        }
         const scope = await loadScope(db, actor.familyId, value.dayIds);
         if (!scope) return fail(404, "day_not_found", "Day를 찾지 못했어요.");
         if (scope.cards.length === 0) return fail(400, "no_words", "고른 Day에 단어가 없어요.");

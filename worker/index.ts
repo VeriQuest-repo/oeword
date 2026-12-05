@@ -1,3 +1,4 @@
+import { BUILD_HEADER, BUILD_ID } from "../src/lib/build";
 import { checkDatabase } from "./db/health";
 import { handleBookApi } from "./routes/books";
 import { handleRecordApi } from "./routes/records";
@@ -60,7 +61,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      return handleApi(request, env);
+      // 화면이 예전 버전인지 알 수 있게 서버 버전을 붙여 보냅니다 (#82).
+      const res = await handleApi(request, env);
+      const headers = new Headers(res.headers);
+      headers.set(BUILD_HEADER, BUILD_ID);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     }
     // /api/* 가 아닌 주소는 wrangler.jsonc 의 assets 설정이 먼저 처리합니다.
     return new Response(null, { status: 404 });
