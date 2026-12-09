@@ -5,6 +5,7 @@
 - 기술 스택: React · TypeScript · Vite · Tailwind CSS · Cloudflare Workers · D1 · PWA
 - 개발 지침: [CLAUDE.md](CLAUDE.md)
 - 작업일지: [docs/worklog](docs/worklog)
+- 릴리스 노트: [v1.0 (2026-12-09)](docs/releases/v1.0.0.md)
 
 ## 설치와 실행
 
