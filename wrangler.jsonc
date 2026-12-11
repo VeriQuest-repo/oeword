@@ -3,11 +3,17 @@
   "name": "oeword",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // 주소 (#97): oeword.veriquest.kr (veriquest.kr DNS는 Cloudflare). 배포하면 DNS 기록·인증서가 자동으로 생깁니다.
+  // 옛 주소 oeword.veriquest.workers.dev 는 "주소가 바뀌었어요" 안내 화면용으로 살려 둡니다 (worker/moved.ts).
+  "routes": [{ "pattern": "oeword.veriquest.kr", "custom_domain": true }],
+  "workers_dev": true,
   // 정적 파일(React 화면)과 /api/* 를 한 Worker에서 처리합니다.
-  // /api/* 는 Worker가 먼저 받고, 나머지 주소는 화면(index.html)으로 보냅니다.
+  // 옛 주소를 가려내려고 모든 요청을 Worker가 먼저 받고, 화면 파일은 ASSETS 로 내보냅니다.
+  // 없는 화면 주소는 화면(index.html)으로 보냅니다.
   "assets": {
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": true
   },
   "d1_databases": [
     {
