@@ -37,7 +37,14 @@ npm run dev
 1. Cloudflare에 로그인합니다: `npx wrangler login`
 2. D1 데이터베이스를 만듭니다: `npx wrangler d1 create oeword`
 3. 나온 `database_id` 를 `wrangler.jsonc` 의 `d1_databases` 에 넣고 커밋합니다.
-4. 배포합니다: `npm run deploy` → `https://oeword.<계정>.workers.dev`
+4. 배포합니다: `npm run deploy` → `https://oeword.veriquest.kr`
+
+## 주소 (#97)
+
+- 외워드 주소는 **https://oeword.veriquest.kr** 입니다. `wrangler.jsonc` 의 `routes` 에 커스텀 도메인으로 넣어 두어, 배포하면 Cloudflare가 DNS 기록과 인증서를 만듭니다(veriquest.kr DNS가 Cloudflare에 있어야 합니다).
+- 옛 주소 `https://oeword.veriquest.workers.dev` 로 들어오면 어느 화면이든 "외워드 주소가 바뀌었어요" 안내 화면이 나옵니다(`worker/moved.ts`). 홈 화면 앱은 주소에 묶여 있어서, 넘기지 않고 다시 설치하는 방법을 보여 줍니다. 옛 주소의 `/api/*` 는 410 을 돌려줍니다.
+- 주소(호스트)를 먼저 봐야 해서 모든 요청이 Worker를 거칩니다(`run_worker_first: true`). 화면 파일은 Worker가 `ASSETS` 로 그대로 내보냅니다.
+- 로그인 쿠키는 주소마다 따로라, 주소가 바뀌면 기기마다 한 번 다시 로그인합니다. 데이터는 그대로입니다.
 
 배포하면 빌드 버전이 화면과 Worker에 함께 들어갑니다(`src/lib/build.ts`). 서버는 `/api/*` 응답의 `X-Oeword-Build` 헤더로 버전을 알려 주고, 배포 전부터 열어 둔 화면은 맨 위에 "새 버전이 있어요" 띠와 "새로고침" 버튼을 보여 줍니다. 시험 중 답이 날아가지 않게 저절로 새로고침하지는 않습니다 (#82).
 

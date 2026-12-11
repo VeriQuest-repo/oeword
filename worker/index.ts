@@ -1,5 +1,6 @@
 import { BUILD_HEADER, BUILD_ID } from "../src/lib/build";
 import { checkDatabase } from "./db/health";
+import { isOldHost, movedResponse } from "./moved";
 import { handleBookApi } from "./routes/books";
 import { handleExportApi } from "./routes/export";
 import { handleRecordApi } from "./routes/records";
@@ -64,6 +65,8 @@ export async function handleApi(request: Request, env: Env, now: Date = new Date
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // 옛 주소(workers.dev)는 "주소가 바뀌었어요" 안내만 보여 줍니다 (#97).
+    if (isOldHost(url)) return movedResponse(request);
     if (url.pathname.startsWith("/api/")) {
       // 화면이 예전 버전인지 알 수 있게 서버 버전을 붙여 보냅니다 (#82).
       const res = await handleApi(request, env);
@@ -71,7 +74,8 @@ export default {
       headers.set(BUILD_HEADER, BUILD_ID);
       return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     }
-    // /api/* 가 아닌 주소는 wrangler.jsonc 의 assets 설정이 먼저 처리합니다.
-    return new Response(null, { status: 404 });
+    // 화면 파일(React)은 그대로 내보냅니다. 없는 주소는 assets 설정대로 index.html 로 갑니다.
+    // 주소(호스트)를 먼저 봐야 해서 모든 요청이 Worker 를 거칩니다 (wrangler.jsonc run_worker_first).
+    return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
