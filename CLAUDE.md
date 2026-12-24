@@ -133,6 +133,6 @@ npm run deploy     # 배포 (사람 확인 후)
 - 버튼이나 메뉴 이름은 앱 화면의 한국어 문구와 똑같이 씁니다.
 
 ### 이미지
-- 저장 폴더: `~/Documents/oeword/images/oeword-blog-YYYY-MM-DD/` (주간 글은 대상 기간의 마지막 날짜). 폴더가 없으면 만듭니다.
+- 저장 폴더: 구글 드라이브 `베리퀘스트/블로그/oeword/images/oeword-blog-YYYY-MM-DD/` (주간 글은 대상 기간의 마지막 날짜). 폴더가 없으면 만듭니다. 맥에서는 드라이브 데스크톱 앱이 연결한 `~/Library/CloudStorage/GoogleDrive-<계정>/내 드라이브/` 아래에서 찾습니다.
 - 회사 블로그 원문용 이미지는 veriquest-site의 `public/images/blog/<글 파일 이름>/` 에도 넣습니다(그로스가 글 PR에서).
 - 화면이 생기기 전에는 이미지를 넣지 않습니다. 화면이 생기면 앱을 로컬에서 띄워 직접 만든 예시 단어장으로 캡처하고, 학생 화면은 아이패드 폭(1180px 또는 820px)으로 캡처합니다.
