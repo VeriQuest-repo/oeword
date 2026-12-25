@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../../api";
 import type { MemberSummary } from "../../lib/session";
 import { type StudyCard, type StudyDirection, type StudyItem, type StudyStage, wrongItems } from "../../lib/study";
+import { useUnlockSpeech } from "../../components/useSpeech";
 import FlashcardSession, { type SessionResult } from "./FlashcardSession";
 import RangePicker, { type StudyPlan } from "./RangePicker";
 import StudySummary from "./StudySummary";
@@ -26,6 +27,7 @@ export type SaveState = "skip" | "saving" | "saved" | { error: string };
 export default function StudyPage({ member, members }: { member: MemberSummary; members: MemberSummary[] }) {
   const [step, setStep] = useState<Step>({ kind: "pick" });
   const [save, setSave] = useState<SaveState>("skip");
+  useUnlockSpeech();
 
   /** 반복이 끝나 모두 외우거나 맞히면 완료 한 번을 남깁니다 ("그만하기"는 남기지 않음, #44). */
   function recordIfComplete(session: Session, cards: StudyItem[], result: SessionResult) {
