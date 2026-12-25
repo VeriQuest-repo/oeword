@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SpeakButton } from "../../components/SpeakButton";
 import { OutlineButton, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
+import { useAutoSpeak } from "../../components/useSpeech";
 import { gradeEnKo, gradeKoEn, type WordGrade } from "../../lib/grading";
 import type { StudyCard, StudyItem, StudyStage } from "../../lib/study";
 import { BlindCard, ChoiceCard, PosTag } from "./StageCards";
@@ -38,6 +39,7 @@ export default function FlashcardSession({
   const last = index === cards.length - 1;
   const correctCount = [...result.values()].filter(Boolean).length;
   useKeyboardInset();
+  useAutoSpeak(card, index);
 
   // 가리기에서 잘못 누른 '외움' / '못외움'을 되돌립니다. 직전 카드로 돌아가 다시 고릅니다 (#49).
   function undo() {

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
+import { useUnlockSpeech } from "../../components/useSpeech";
 import type { MemberSummary } from "../../lib/session";
 import { shuffle } from "../../lib/study";
 import { isBlank, isoSeconds, type TestDetail, type TestQuestion } from "../../lib/test";
@@ -57,6 +58,7 @@ export default function TestPage({
 }) {
   const students = members.filter((m) => m.role === "student");
   const [step, setStep] = useState<Step>({ kind: "home" });
+  useUnlockSpeech();
   // 같은 기기에서 보던 시험 (앱을 닫았다 열어도 이어서 봄)
   const [saved, setSaved] = useState<TestDraft | null>(() => loadDraft(member.id));
   const [submitting, setSubmitting] = useState(false);

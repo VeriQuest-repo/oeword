@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorText, OutlineButton, Panel, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
+import { useAutoSpeak } from "../../components/useSpeech";
 import { firstLetter, isBlank, type ItemAnswer, type TestQuestion } from "../../lib/test";
 import { Prompt } from "../study/StageCards";
 import type { TestDraft } from "./draft";
@@ -31,6 +32,7 @@ export default function TestSession({
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
   useKeyboardInset();
+  useAutoSpeak(question, index);
 
   function go(next: number) {
     if (next < 0 || next >= questions.length) return;
