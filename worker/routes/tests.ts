@@ -24,6 +24,7 @@ import {
   dayLabels,
   decodeAnswer,
   encodeAnswer,
+  finishAnswer,
   gradeItem,
   isoSeconds,
   type ItemAnswer,
@@ -120,7 +121,7 @@ export function itemResult(
     direction: item.direction,
     senses: card.senses,
     days: card.days,
-    answer: item.answer,
+    answer: finishAnswer(card, item.direction, item.answer),
     // 저장된 시험은 그때 채점한 결과를 그대로 씁니다 (나중에 단어장 뜻이 바뀌어도 점수는 그대로).
     correct: storedCorrect ?? graded.correct,
     senseGrades: graded.senseGrades,

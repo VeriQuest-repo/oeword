@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BackButton, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
+import { RomajiHint } from "../../components/Romaji";
 import { SpeakButton } from "../../components/SpeakButton";
 import { directionLabel, type Language, languageText } from "../../lib/language";
 import {
@@ -135,6 +136,7 @@ function ItemRow({ item, language, paper }: { item: TestItemResult; language: La
             <span className="shrink-0 text-base font-semibold text-slate-400">{item.position}</span>
             <span lang={language} className="min-w-0 break-words text-2xl font-bold text-slate-900">
               {item.text}
+              <RomajiHint text={item.text} language={language} />
             </span>
             <SpeakButton text={item.text} language={language} small className="shrink-0 self-center" />
           </div>
