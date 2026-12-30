@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OutlineButton, PrimaryButton } from "../../components/ui";
 import { speakAnswer } from "../../components/useSpeech";
+import { RomajiHint } from "../../components/Romaji";
 import { SpeakButton } from "../../components/SpeakButton";
 import { buildChoices } from "../../lib/choices";
 import type { StudyCard, StudyItem } from "../../lib/study";
@@ -71,6 +72,7 @@ export function BlindCard({ card, onNext }: { card: StudyItem; onNext: (correct:
             ) : (
               <span lang={card.language} className="break-words text-4xl font-bold text-slate-900">
                 {card.text}
+                <RomajiHint text={card.text} language={card.language} className="block text-xl" />
               </span>
             )
           ) : (
@@ -172,7 +174,10 @@ export function ChoiceCard({
                       ))}
                     </span>
                   ) : (
-                    o.label
+                    <>
+                      {o.label}
+                      {state === "answer" && <RomajiHint text={o.label} language={card.language} />}
+                    </>
                   )}
                 </button>
               );

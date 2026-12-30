@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { RomajiHint } from "../../components/Romaji";
 import { BackButton } from "../../components/ui";
 import { dayLabel } from "../../lib/books";
 import { type Language, languageOfDays, languageText } from "../../lib/language";
@@ -105,6 +106,7 @@ function Row({
   const text = (
     <span lang={language} className="break-words text-2xl font-bold text-slate-900">
       {word.text}
+      <RomajiHint text={word.text} language={language} />
     </span>
   );
   const meanings = (

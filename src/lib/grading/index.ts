@@ -5,9 +5,12 @@
 // - 앞뒤·중간 공백, 쉼표, 물결(~)은 무시하고 비교
 // - 괄호 부분은 써도 되고 생략해도 됨: "(~을) 주다" → "~을 주다", "주다" 모두 정답
 // - "~하다" / "~한" 같은 어미 차이는 틀림 (글자가 다르면 틀림)
+// - 일본어(뜻→일본어, #110): 로마자를 히라가나로 바꾸고, 가타카나는 소리가 같은 히라가나로 보고 비교
 // - 정답은 단어장에 입력된 뜻만 기준. 비슷한 말을 정답으로 보지 않음
 import type { Sense } from "../words";
 import { splitMeanings } from "../words";
+import type { Language } from "../language";
+import { finishKana } from "../romaji";
 
 /** 무시하는 글자: 공백, 쉼표(반각·전각·모점), 물결(반각·전각·수학 물결). 아이패드 키보드·손글씨가 넣는 모양까지 포함합니다. */
 const IGNORED = /[\s,，、~～∼〜]/g;
@@ -132,4 +135,27 @@ export function normalizeEnglish(text: string): string {
 export function gradeKoEn(word: string, answer: string): boolean {
   const key = normalizeEnglish(answer);
   return key !== "" && key === normalizeEnglish(word);
+}
+
+/** は 를 '와'로 읽는 인사말. 로마자로 소리 나는 대로 쓴 わ 도 받습니다 (2026-12-30 대표 결정). */
+const GREETINGS = new Set(["こんにちは", "こんばんは"]);
+
+/** 일본어 비교용 정리: 로마자→히라가나, 가타카나→소리가 같은 히라가나, 공백 무시. */
+export function normalizeJapanese(text: string): string {
+  return finishKana(text.normalize("NFKC"))
+    .replace(/\s+/g, "")
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+
+/** 뜻→일본어 채점: 단어장 단어와 소리 나는 글자가 같은지. 긴 소리(おとうさん)와 작은 글자는 적힌 대로 써야 합니다. */
+export function gradeKoJa(word: string, answer: string): boolean {
+  const key = normalizeJapanese(answer);
+  const expected = normalizeJapanese(word);
+  if (key === "") return false;
+  return key === expected || (GREETINGS.has(expected) && key === `${expected.slice(0, -1)}わ`);
+}
+
+/** 뜻→단어 채점. 단어장 언어에 맞는 규칙을 씁니다. */
+export function gradeWord(word: string, answer: string, language: Language): boolean {
+  return language === "ja" ? gradeKoJa(word, answer) : gradeKoEn(word, answer);
 }

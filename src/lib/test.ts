@@ -4,8 +4,9 @@
 // - 영→한(en_ko): 품사 → 쓴 답 JSON 객체. 예: {"명사":"선물","형용사":"출석한"} (빈 칸은 "")
 // - 한→영(ko_en): 쓴 영단어 그대로. 예: "present"
 // 품사 이름으로 저장하므로 나중에 단어장의 품사 순서가 바뀌어도 답이 엉키지 않습니다.
-import { gradeEnKo, gradeKoEn, type SenseGrade } from "./grading";
+import { gradeEnKo, gradeWord, type SenseGrade } from "./grading";
 import type { Language } from "./language";
+import { finishKana } from "./romaji";
 import type { StudyCard, StudyDirection } from "./study";
 import type { Sense } from "./words";
 
@@ -161,16 +162,21 @@ export function dayLabels(days: { dayNumber: number; bookId: number; bookTitle: 
 
 /** 문항 하나를 채점합니다. card 는 시험 범위에서 합친 단어(여러 Day 의 같은 단어는 뜻을 합침)입니다. */
 export function gradeItem(
-  card: Pick<StudyCard, "text" | "senses">,
+  card: Pick<StudyCard, "text" | "senses" | "language">,
   direction: ItemDirection,
   answer: ItemAnswer,
 ): { correct: boolean; senseGrades: SenseGrade[] | null } {
   if (direction === "ko_en") {
-    return { correct: gradeKoEn(card.text, typeof answer === "string" ? answer : ""), senseGrades: null };
+    return { correct: gradeWord(card.text, typeof answer === "string" ? answer : "", card.language), senseGrades: null };
   }
   const byPos = typeof answer === "string" ? {} : answer;
   const grade = gradeEnKo(card.senses, card.senses.map((s) => byPos[s.pos] ?? ""));
   return { correct: grade.correct, senseGrades: grade.senses };
+}
+
+/** 저장하고 보여 줄 답. 일본어는 덜 바뀐 로마자(끝의 n 등)까지 히라가나로 마무리합니다 (#110). */
+export function finishAnswer(card: Pick<StudyCard, "language">, direction: ItemDirection, answer: ItemAnswer): ItemAnswer {
+  return card.language === "ja" && direction === "ko_en" && typeof answer === "string" ? finishKana(answer) : answer;
 }
 
 /** 저장용 글자로 바꿉니다 (위 '학생 답 저장 형식'). */

@@ -6,6 +6,7 @@ import {
   durationLabel,
   encodeAnswer,
   firstLetter,
+  finishAnswer,
   gradeItem,
   isBlank,
   passedOf,
@@ -15,6 +16,7 @@ import {
 const NOW = new Date("2026-11-28T12:00:00Z");
 const card = {
   text: "present",
+  language: "en" as const,
   senses: [
     { pos: "명사", meanings: ["선물", "현재"] },
     { pos: "형용사", meanings: ["출석한"] },
@@ -33,6 +35,15 @@ describe("gradeItem", () => {
     expect(gradeItem(card, "ko_en", " Present ").correct).toBe(true);
     expect(gradeItem(card, "ko_en", "presents").correct).toBe(false);
     expect(gradeItem(card, "ko_en", {}).correct).toBe(false);
+  });
+
+  it("한→일은 로마자도 받고, 답은 히라가나로 마무리한다 (#110)", () => {
+    const book = { text: "ほん", language: "ja" as const, senses: [{ pos: "명사", meanings: ["책"] }] };
+    expect(gradeItem(book, "ko_en", "ほん").correct).toBe(true);
+    expect(gradeItem(book, "ko_en", "ほn").correct).toBe(true);
+    expect(finishAnswer(book, "ko_en", "ほn")).toBe("ほん");
+    expect(finishAnswer(card, "ko_en", "Hon ")).toBe("Hon ");
+    expect(finishAnswer(book, "en_ko", { 명사: "book" })).toEqual({ 명사: "book" });
   });
 });
 

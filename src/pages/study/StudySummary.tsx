@@ -1,3 +1,4 @@
+import { RomajiHint } from "../../components/Romaji";
 import { OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import type { StudyItem, StudyStage } from "../../lib/study";
 import type { SessionResult } from "./FlashcardSession";
@@ -80,6 +81,7 @@ export default function StudySummary({
               <li key={c.key} className="py-3">
                 <p lang={c.language} className="break-words text-xl font-bold text-slate-900">
                   {c.text}
+                  <RomajiHint text={c.text} language={c.language} />
                 </p>
                 <ul className="mt-1 space-y-0.5">
                   {c.senses.map((s) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptedForms, gradeEnKo, gradeKoEn, isSenseCorrect, normalizeAnswer } from ".";
+import { acceptedForms, gradeEnKo, gradeKoEn, gradeKoJa, gradeWord, isSenseCorrect, normalizeAnswer } from ".";
 
 // 예시 단어는 직접 만든 짧은 예시입니다 (CLAUDE.md 6장).
 const present = [
@@ -213,5 +213,39 @@ describe("규칙이 겹칠 때 (#20)", () => {
     const grade = gradeEnKo(give, ["주다", "아무 말"]);
     expect(grade.correct).toBe(true);
     expect(grade.senses).toHaveLength(1);
+  });
+});
+
+describe("뜻→일본어 (#110)", () => {
+  it("히라가나로 쓰든 로마자로 치든 정답", () => {
+    for (const answer of ["みず", "mizu", " MIZU ", "み ず", "ミズ"]) expect(gradeKoJa("みず", answer)).toBe(true);
+    expect(gradeKoJa("みず", "みす")).toBe(false);
+    expect(gradeKoJa("みず", "")).toBe(false);
+    expect(gradeKoJa("みず", " ")).toBe(false);
+  });
+
+  it("긴 소리와 작은 글자는 적힌 대로 써야 정답", () => {
+    expect(gradeKoJa("おとうさん", "otousan")).toBe(true);
+    expect(gradeKoJa("おとうさん", "otosan")).toBe(false);
+    expect(gradeKoJa("きって", "kitte")).toBe(true);
+    expect(gradeKoJa("きって", "kite")).toBe(false);
+    expect(gradeKoJa("きって", "きつて")).toBe(false);
+  });
+
+  it("가타카나 단어는 소리가 같으면 정답", () => {
+    for (const answer of ["コーヒー", "こーひー", "ko-hi-"]) expect(gradeKoJa("コーヒー", answer)).toBe(true);
+    expect(gradeKoJa("コーヒー", "kohi")).toBe(false);
+  });
+
+  it("인사말 두 개만 わ 로 써도 정답 (2026-12-30 대표 결정)", () => {
+    for (const answer of ["こんにちは", "konnichiha", "konnichiwa", "こんにちわ"]) expect(gradeKoJa("こんにちは", answer)).toBe(true);
+    for (const answer of ["konbanha", "konbanwa", "こんばんわ"]) expect(gradeKoJa("こんばんは", answer)).toBe(true);
+    expect(gradeKoJa("はは", "はわ")).toBe(false);
+  });
+
+  it("영어 단어장은 로마자로 바꾸지 않고 예전 규칙으로 채점한다", () => {
+    expect(gradeWord("mizu", "みず", "en")).toBe(false);
+    expect(gradeWord("Hat", "hat", "en")).toBe(true);
+    expect(gradeWord("みず", "mizu", "ja")).toBe(true);
   });
 });

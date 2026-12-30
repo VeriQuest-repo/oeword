@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { AnswerInput } from "../../components/AnswerInput";
+import { RomajiHint, RomajiTable } from "../../components/Romaji";
 import { SpeakButton } from "../../components/SpeakButton";
 import { OutlineButton, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
 import { speakAnswer, useAutoSpeak } from "../../components/useSpeech";
 import { languageText } from "../../lib/language";
-import { gradeEnKo, gradeKoEn, type WordGrade } from "../../lib/grading";
+import { finishKana } from "../../lib/romaji";
+import { gradeEnKo, gradeWord, type WordGrade } from "../../lib/grading";
 import type { StudyCard, StudyItem, StudyStage } from "../../lib/study";
 import { BlindCard, ChoiceCard, PosTag } from "./StageCards";
 
@@ -261,7 +264,9 @@ function WordCard({
   }, [correct]);
 
   function check(giveUp = false) {
-    setCorrect(giveUp ? false : gradeKoEn(card.text, answer));
+    // 덜 바뀐 로마자(끝의 n)도 히라가나로 마무리해 보여 줍니다.
+    if (card.language === "ja") setAnswer(finishKana(answer));
+    setCorrect(giveUp ? false : gradeWord(card.text, answer, card.language));
     speakAnswer(card);
   }
 
@@ -294,14 +299,16 @@ function WordCard({
               <span className={correct ? "text-emerald-600" : "text-rose-600"}>{correct ? "맞음" : "틀림"}</span>
             )}
           </label>
-          <input
+          <AnswerInput
             id="answer-word"
-            ref={input}
+            inputRef={(el) => {
+              input.current = el;
+            }}
+            language={card.language}
             value={answer}
             readOnly={correct !== null}
-            onChange={(e) => setAnswer(e.target.value)}
+            onValue={setAnswer}
             placeholder={`${wordName}를 적어 보세요`}
-            lang={card.language}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -315,12 +322,14 @@ function WordCard({
                   : "border-rose-400 bg-rose-50"
             }`}
           />
+          {correct === null && <RomajiTable language={card.language} />}
           {correct !== null && (
             <p className="mt-2 rounded-xl bg-slate-50 px-4 py-2 text-lg text-slate-800">
               <span className="mr-2 text-sm font-medium text-slate-500">단어장 {wordName}</span>
               <span lang={card.language} className="font-bold">
                 {card.text}
               </span>
+              <RomajiHint text={card.text} language={card.language} />
               <SpeakButton text={card.text} language={card.language} small className="ml-3 align-middle" />
             </p>
           )}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { AnswerInput } from "../../components/AnswerInput";
+import { RomajiTable } from "../../components/Romaji";
 import { ErrorText, OutlineButton, Panel, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
 import { languageText } from "../../lib/language";
@@ -252,19 +254,20 @@ function QuestionCard({
                 </span>
               )}
             </label>
-            <input
+            <AnswerInput
               id="test-answer-word"
-              ref={(el) => {
+              inputRef={(el) => {
                 inputs.current[0] = el;
               }}
               value={word}
-              onChange={(e) => onAnswer(e.target.value)}
+              onValue={onAnswer}
               placeholder={hint ? `${firstLetter(question.text)}로 시작해요` : `${wordName}를 적어 보세요`}
-              lang={question.language}
+              language={question.language}
               enterKeyHint="done"
               className={answerClass}
               {...inputProps}
             />
+            <RomajiTable language={question.language} />
           </div>
         )}
         {/* Enter 로 넘어가게 하는 숨은 버튼 (보이는 버튼은 카드 아래에 있음) */}
