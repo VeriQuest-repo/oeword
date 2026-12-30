@@ -67,6 +67,13 @@ describe("migrations", () => {
     );
   });
 
+  it("언어를 적지 않은 단어장은 영어이고, 영어·일본어만 받는다 (#109)", () => {
+    const { sqlite } = createTestDb();
+    sqlite.exec("INSERT INTO family (id, name) VALUES (1, '우리 가족'); INSERT INTO book (id, family_id, title) VALUES (1, 1, '예시 단어장')");
+    expect(sqlite.prepare("SELECT language FROM book").get()).toEqual({ language: "en" });
+    expect(() => sqlite.exec("UPDATE book SET language = 'fr'")).toThrow("CHECK constraint failed");
+  });
+
   it("가족을 지우면 단어장·학생 기록까지 함께 지워진다", () => {
     const { sqlite } = createTestDb();
     sqlite.exec(`

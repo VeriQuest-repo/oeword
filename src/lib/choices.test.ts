@@ -7,6 +7,7 @@ function card(text: string, ...senses: [string, ...string[]][]): StudyCard {
     key: text.toLowerCase(),
     wordId: 1,
     text,
+    language: "en",
     senses: senses.map(([pos, ...meanings]) => ({ pos, meanings })),
     days: ["Day 1"],
   };

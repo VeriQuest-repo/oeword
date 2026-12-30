@@ -1,5 +1,6 @@
 // 다시 볼 단어 (#12): 시험에서 틀린 단어와, 맞혔지만 오래 안 본 단어를 모읍니다.
 // 화면 시험을 저장할 때 쌓이는 단어별 기록(word_stat)만 씁니다. 외우기 결과는 기록하지 않으므로 들어가지 않습니다.
+import type { Language } from "./language";
 import type { StudyCard } from "./study";
 
 /** 맞힌 단어도 이만큼 지나면 '오래 안 본 단어'로 다시 냅니다. */
@@ -71,6 +72,8 @@ export interface ReviewCard extends StudyCard {
 /** GET /api/review-words 응답 */
 export interface ReviewWords {
   studentId: number;
+  /** 언어마다 따로 모읍니다 (#109) */
+  language: Language;
   wrongCount: number;
   oldCount: number;
   /** 시험 범위로 보낼 Day 들 */

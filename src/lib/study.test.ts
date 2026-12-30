@@ -4,7 +4,7 @@ import { assignDirections, buildDeck, checkCompletionInput, recommendStage, shuf
 import type { DayWords } from "./words";
 
 function day(dayNumber: number, words: DayWords["words"]): DayWords {
-  return { day: { id: dayNumber * 10, bookId: 1, bookTitle: "예시 단어장", dayNumber, title: "제목" }, words };
+  return { day: { id: dayNumber * 10, bookId: 1, bookTitle: "예시 단어장", language: "en", dayNumber, title: "제목" }, words };
 }
 
 describe("buildDeck", () => {
@@ -38,6 +38,7 @@ describe("buildDeck", () => {
     expect(deck[0]).toEqual({
       key: "present",
       wordId: 1,
+      language: "en",
       text: "present",
       senses: [
         { pos: "명사", meanings: ["선물", "현재"] },

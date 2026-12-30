@@ -1,12 +1,13 @@
-import { canSpeak, speakEnglish } from "./useSpeech";
+import type { Language } from "../lib/language";
+import { canSpeak, speakWord } from "./useSpeech";
 
 /** 스피커 버튼. 음성 읽기를 지원하지 않는 브라우저에서는 보이지 않습니다. */
-export function SpeakButton({ text, small = false, className = "" }: { text: string; small?: boolean; className?: string }) {
+export function SpeakButton({ text, language, small = false, className = "" }: { text: string; language: Language | undefined; small?: boolean; className?: string }) {
   if (!canSpeak()) return null;
   return (
     <button
       type="button"
-      onClick={() => speakEnglish(text)}
+      onClick={() => speakWord(text, language)}
       aria-label={`${text} 발음 듣기`}
       title="발음 듣기"
       className={`inline-flex ${small ? "size-11" : "size-14"} shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100 hover:bg-indigo-100 active:bg-indigo-200 ${className}`}

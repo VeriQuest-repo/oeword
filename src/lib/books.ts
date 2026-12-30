@@ -1,4 +1,5 @@
 // 단어장·Day API 의 주고받는 모양과 입력 검사 (#4). 화면과 서버가 함께 씁니다.
+import type { Language } from "./language";
 
 export const BOOK_TITLE_MAX_LENGTH = 40;
 export const DAY_TITLE_MAX_LENGTH = 40;
@@ -7,6 +8,8 @@ export const DAY_NUMBER_MAX = 999;
 export interface BookSummary {
   id: number;
   title: string;
+  /** 외우는 말 (#109) */
+  language: Language;
   archived: boolean;
   dayCount: number;
   wordCount: number;

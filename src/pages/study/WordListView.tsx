@@ -1,19 +1,21 @@
 import { type ReactNode, useState } from "react";
 import { BackButton } from "../../components/ui";
 import { dayLabel } from "../../lib/books";
+import { type Language, languageOfDays, languageText } from "../../lib/language";
 import type { DayWords, WordView } from "../../lib/words";
 
 type Hide = "none" | "meaning" | "word";
 
-const hideOptions: { value: Hide; label: string }[] = [
+const hideOptions = (language: Language): { value: Hide; label: string }[] => [
   { value: "none", label: "모두 보기" },
   { value: "meaning", label: "뜻 가리기" },
-  { value: "word", label: "영단어 가리기" },
+  { value: "word", label: `${languageText(language).word} 가리기` },
 ];
 
 // 고른 Day의 단어를 목록으로 쭉 보기 (#51). 보기 전용이라 완료 기록에는 세지 않습니다.
-// 뜻이나 영단어를 가리고, 가린 칸을 누르면 그 칸만 보입니다.
+// 뜻이나 단어를 가리고, 가린 칸을 누르면 그 칸만 보입니다.
 export default function WordListView({ days, onBack }: { days: DayWords[]; onBack: () => void }) {
+  const language = languageOfDays(days.map((d) => d.day));
   const [hide, setHide] = useState<Hide>("none");
   // 가린 상태에서 눌러 연 단어 (단어 id)
   const [opened, setOpened] = useState<Set<number>>(new Set());
@@ -44,7 +46,7 @@ export default function WordListView({ days, onBack }: { days: DayWords[]; onBac
       </div>
 
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-2 bg-slate-50/95 px-1 py-2 backdrop-blur" role="radiogroup" aria-label="가리기">
-        {hideOptions.map((o) => (
+        {hideOptions(language).map((o) => (
           <button
             key={o.value}
             type="button"
@@ -73,7 +75,7 @@ export default function WordListView({ days, onBack }: { days: DayWords[]; onBac
           ) : (
             <ol className="divide-y divide-slate-100">
               {words.map((w, i) => (
-                <Row key={w.id} index={i + 1} word={w} hide={hide} opened={opened.has(w.id)} onToggle={() => toggle(w.id)} />
+                <Row key={w.id} index={i + 1} word={w} language={day.language} hide={hide} opened={opened.has(w.id)} onToggle={() => toggle(w.id)} />
               ))}
             </ol>
           )}
@@ -86,12 +88,14 @@ export default function WordListView({ days, onBack }: { days: DayWords[]; onBac
 function Row({
   index,
   word,
+  language,
   hide,
   opened,
   onToggle,
 }: {
   index: number;
   word: WordView;
+  language: Language;
   hide: Hide;
   opened: boolean;
   onToggle: () => void;
@@ -99,7 +103,7 @@ function Row({
   const wordHidden = hide === "word" && !opened;
   const meaningHidden = hide === "meaning" && !opened;
   const text = (
-    <span lang="en" className="break-words text-2xl font-bold text-slate-900">
+    <span lang={language} className="break-words text-2xl font-bold text-slate-900">
       {word.text}
     </span>
   );
@@ -116,7 +120,7 @@ function Row({
   return (
     <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 gap-y-2 px-5 py-4 sm:grid-cols-[2rem_minmax(0,2fr)_minmax(0,3fr)] sm:items-baseline sm:gap-x-4">
       <span className="text-base text-slate-400">{index}</span>
-      <Cell hidden={wordHidden} interactive={hide === "word"} onToggle={onToggle} label="영단어 보기">
+      <Cell hidden={wordHidden} interactive={hide === "word"} onToggle={onToggle} label={`${languageText(language).word} 보기`}>
         {text}
       </Cell>
       <div className="col-start-2 sm:col-start-auto">

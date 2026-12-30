@@ -1,6 +1,7 @@
 // 화면에서 /api/* 를 부르는 함수 (화면 전용, 서버에서는 쓰지 않음). 로그인·구성원 선택 (#3).
 import { BUILD_HEADER, isNewerBuild } from "./lib/build";
 import type { BookDetail, BookSummary, DaySummary } from "./lib/books";
+import type { Language } from "./lib/language";
 import type { MemberSummary, SessionResponse, SetupInput } from "./lib/session";
 import type { StudyReport } from "./lib/records";
 import type { ReviewWords } from "./lib/review";
@@ -71,9 +72,10 @@ export const api = {
   // 단어장·Day (#4)
   books: (includeArchived = false) =>
     request<{ books: BookSummary[] }>(`/api/books${includeArchived ? "?archived=1" : ""}`, "GET"),
-  createBook: (title: string) => request<BookDetail>("/api/books", "POST", { title }),
+  createBook: (title: string, language: Language) =>
+    request<BookDetail>("/api/books", "POST", { title, language }),
   book: (bookId: number) => request<BookDetail>(`/api/books/${bookId}`, "GET"),
-  updateBook: (bookId: number, change: { title?: string; archived?: boolean }) =>
+  updateBook: (bookId: number, change: { title?: string; language?: Language; archived?: boolean }) =>
     request<BookDetail>(`/api/books/${bookId}`, "PATCH", change),
   createDay: (bookId: number, input: { dayNumber?: string; title?: string }) =>
     request<BookDetail & { day: DaySummary }>(`/api/books/${bookId}/days`, "POST", input),
@@ -103,7 +105,8 @@ export const api = {
     request<{ studentId: number; tests: TestSummary[] }>(`/api/tests?studentId=${studentId}`, "GET"),
   test: (testId: number) => request<TestDetail>(`/api/tests/${testId}`, "GET"),
   // 다시 볼 단어 (#12)
-  reviewWords: (studentId: number) => request<ReviewWords>(`/api/review-words?studentId=${studentId}`, "GET"),
+  reviewWords: (studentId: number, language: Language) =>
+    request<ReviewWords>(`/api/review-words?studentId=${studentId}&language=${language}`, "GET"),
 
   // 학원 일정 (#13)
   schedules: () => request<{ schedules: ScheduleView[] }>("/api/schedules", "GET"),

@@ -1,4 +1,5 @@
 // 시험·문항·단어별 기록 읽기·쓰기 (#10, #11). D1 쿼리는 worker/db/ 안에만 둡니다 (CLAUDE.md 4장).
+import type { Language } from "../../src/lib/language";
 import type { ItemDirection, TestDirection, TestMode } from "../../src/lib/test";
 
 export interface NewTestItem {
@@ -368,11 +369,11 @@ export async function listWrongWordStats(
   familyId: number,
   studentId: number,
 ): Promise<
-  { text: string; meanings: string | null; wrong_count: number; correct_count: number; last_correct: number | null; last_seen_at: string }[]
+  { text: string; language: Language; meanings: string | null; wrong_count: number; correct_count: number; last_correct: number | null; last_seen_at: string }[]
 > {
   const { results } = await db
     .prepare(
-      `SELECT w.text, ws.wrong_count, ws.correct_count, ws.last_correct, ws.last_seen_at,
+      `SELECT w.text, b.language, ws.wrong_count, ws.correct_count, ws.last_correct, ws.last_seen_at,
          (SELECT group_concat(pos || char(31) || text, char(30)) FROM (SELECT pos, text FROM meaning WHERE word_id = w.id ORDER BY sort_order)) AS meanings
        FROM word_stat ws
        JOIN word w ON w.id = ws.word_id JOIN day d ON d.id = w.day_id JOIN book b ON b.id = d.book_id
@@ -382,6 +383,7 @@ export async function listWrongWordStats(
     .bind(studentId, familyId)
     .all<{
       text: string;
+      language: Language;
       meanings: string | null;
       wrong_count: number;
       correct_count: number;
@@ -450,21 +452,31 @@ export async function listTestItems(db: D1Database, testId: number): Promise<Tes
   return results;
 }
 
+export interface TestDayRow {
+  test_id: number;
+  day_id: number;
+  day_number: number;
+  book_id: number;
+  book_title: string;
+  /** 단어장 언어 (#109) */
+  language: Language;
+}
+
 /** 시험들의 범위 Day (시험 id → Day 목록). 목록 화면의 "Day 1 · Day 2" 표시에 씁니다. */
 export async function listTestDays(
   db: D1Database,
   testIds: number[],
-): Promise<{ test_id: number; day_id: number; day_number: number; book_id: number; book_title: string }[]> {
+): Promise<TestDayRow[]> {
   if (testIds.length === 0) return [];
   const { results } = await db
     .prepare(
-      `SELECT td.test_id, d.id AS day_id, d.day_number, d.book_id, b.title AS book_title
+      `SELECT td.test_id, d.id AS day_id, d.day_number, d.book_id, b.title AS book_title, b.language
        FROM test_day td JOIN day d ON d.id = td.day_id JOIN book b ON b.id = d.book_id
        WHERE td.test_id IN (${testIds.map(() => "?").join(", ")})
        ORDER BY td.test_id, b.sort_order, d.day_number`,
     )
     .bind(...testIds)
-    .all<{ test_id: number; day_id: number; day_number: number; book_id: number; book_title: string }>();
+    .all<TestDayRow>();
   return results;
 }
 
@@ -474,11 +486,11 @@ export async function listWordStats(
   familyId: number,
   studentId: number,
 ): Promise<
-  { word_id: number; text: string; day_id: number; wrong_count: number; last_correct: number | null; last_seen_at: string | null }[]
+  { word_id: number; text: string; language: Language; day_id: number; wrong_count: number; last_correct: number | null; last_seen_at: string | null }[]
 > {
   const { results } = await db
     .prepare(
-      `SELECT ws.word_id, w.text, w.day_id, ws.wrong_count, ws.last_correct, ws.last_seen_at
+      `SELECT ws.word_id, w.text, b.language, w.day_id, ws.wrong_count, ws.last_correct, ws.last_seen_at
        FROM word_stat ws
        JOIN word w ON w.id = ws.word_id JOIN day d ON d.id = w.day_id JOIN book b ON b.id = d.book_id
        WHERE ws.student_id = ? AND b.family_id = ? AND b.archived_at IS NULL AND ws.last_seen_at IS NOT NULL`,
@@ -487,6 +499,7 @@ export async function listWordStats(
     .all<{
       word_id: number;
       text: string;
+      language: Language;
       day_id: number;
       wrong_count: number;
       last_correct: number | null;

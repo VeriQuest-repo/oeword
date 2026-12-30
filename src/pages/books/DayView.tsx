@@ -3,6 +3,7 @@ import { api, errorMessage } from "../../api";
 import WordEditor from "../../components/WordEditor";
 import { BackButton, ConfirmButton, ErrorText, OutlineButton, Panel } from "../../components/ui";
 import { dayLabel } from "../../lib/books";
+import type { Language } from "../../lib/language";
 import PastePanel from "./PastePanel";
 import { type DayWords, wordKey, type WordView } from "../../lib/words";
 
@@ -91,6 +92,7 @@ export default function DayView({ dayId, onBack }: { dayId: number; onBack: (boo
         </div>
         {mode === "type" ? (
           <WordEditor
+            language={day.language}
             submitLabel="저장하고 다음 단어"
             resetAfterSave
             onSave={add}
@@ -100,6 +102,7 @@ export default function DayView({ dayId, onBack }: { dayId: number; onBack: (boo
         ) : (
           <PastePanel
             dayId={day.id}
+            language={day.language}
             existing={words.map((w) => w.text)}
             onSaved={(next, count, mergedCount) => {
               setData(next);
@@ -128,6 +131,7 @@ export default function DayView({ dayId, onBack }: { dayId: number; onBack: (boo
             word.id === editingId ? (
               <li key={word.id} className="rounded-3xl bg-white p-4 ring-2 ring-indigo-300 sm:p-6">
                 <WordEditor
+                  language={day.language}
                   initial={word}
                   submitLabel="고친 내용 저장"
                   autoFocus
@@ -151,6 +155,7 @@ export default function DayView({ dayId, onBack }: { dayId: number; onBack: (boo
                 key={word.id}
                 index={index}
                 word={word}
+                language={day.language}
                 onEdit={() => setEditingId(word.id)}
                 onDelete={async () => {
                   setError(null);
@@ -173,11 +178,13 @@ export default function DayView({ dayId, onBack }: { dayId: number; onBack: (boo
 function WordRow({
   index,
   word,
+  language,
   onEdit,
   onDelete,
 }: {
   index: number;
   word: WordView;
+  language: Language;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -185,7 +192,7 @@ function WordRow({
     <li className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-3xl bg-white p-4 ring-1 ring-slate-200 sm:grid-cols-[2rem_minmax(0,1fr)_auto]">
       <span className="pt-1 text-right text-base text-slate-400">{index + 1}</span>
       <div className="min-w-0">
-        <p lang="en" className="break-words text-xl font-semibold text-slate-900">
+        <p lang={language} className="break-words text-xl font-semibold text-slate-900">
           {word.text}
         </p>
         <ul className="mt-1 space-y-0.5">

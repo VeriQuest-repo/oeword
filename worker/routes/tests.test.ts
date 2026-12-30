@@ -298,6 +298,39 @@ describe("다시 볼 단어 (#12)", () => {
     expect(after.body.words).toEqual([]);
   });
 
+  it("일본어 단어는 영어와 따로 모으고, 시험·목록에 언어가 붙는다 (#109)", async () => {
+    const { db, guardian, student, d1, give } = await setup();
+    const book = await call(db, "/api/books", { method: "POST", body: { title: "일본어 예시", language: "ja" }, cookie: guardian });
+    const day = await call(db, `/api/books/${book.body.book.id}/days`, { method: "POST", body: {}, cookie: guardian });
+    const jaDay = day.body.day.id as number;
+    const word = await call(db, `/api/days/${jaDay}/words`, {
+      method: "POST",
+      body: { text: "みず", senses: [{ pos: "명사", meanings: ["물"] }] },
+      cookie: guardian,
+    });
+    expect((await call(db, `/api/days/${jaDay}/words`, { cookie: student })).body.day.language).toBe("ja");
+    const take = (dayIds: number[], direction: string, items: unknown[]) =>
+      call(db, "/api/tests", {
+        method: "POST",
+        cookie: student,
+        body: { mode: "full", direction, firstLetterHint: false, dayIds, startedAt, items },
+      });
+    const right = await take([jaDay], "ko_en", [{ wordId: word.body.word.id, direction: "ko_en", answer: "みず" }]);
+    expect(right.body).toMatchObject({ language: "ja", correctCount: 1 });
+    await take([jaDay], "en_ko", [{ wordId: word.body.word.id, direction: "en_ko", answer: { 명사: "불" } }]);
+    await take([d1], "en_ko", [{ wordId: give, direction: "en_ko", answer: { 동사: "" } }]);
+
+    const texts = async (query: string) =>
+      (await call(db, `/api/review-words${query}`, { cookie: student })).body.words.map((w: { text: string }) => w.text);
+    expect(await texts("")).toEqual(["give"]);
+    expect(await texts("?language=en")).toEqual(["give"]);
+    expect(await texts("?language=ja")).toEqual(["みず"]);
+    expect((await call(db, "/api/review-words?language=fr", { cookie: student })).status).toBe(400);
+
+    const list = await call(db, "/api/tests", { cookie: student });
+    expect(list.body.tests.map((t: { language: string }) => t.language)).toEqual(["en", "ja", "ja"]);
+  });
+
   it("보호자는 아이의 다시 볼 단어를 본다", async () => {
     const { db, guardian, kid } = await setup();
     const res = await call(db, `/api/review-words?studentId=${kid.id}`, { cookie: guardian });

@@ -3,7 +3,7 @@
 //                                보호자가 본 시험은 채점만 하고 저장하지 않습니다 (외우기와 같은 방식).
 //   GET  /api/tests?studentId=   지난 시험 목록 (최근 것부터)
 //   GET  /api/tests/:testId      시험 한 개의 결과 (내 답과 단어장 뜻)
-//   GET  /api/review-words?studentId=  다시 볼 단어 (#12): 틀린 단어 + 오래 안 본 단어
+//   GET  /api/review-words?studentId=&language=  다시 볼 단어 (#12): 틀린 단어 + 오래 안 본 단어. 언어마다 따로 (비우면 영어, #109)
 //   시험 만들기 (#14)
 //   POST   /api/students/:studentId/tests  범위·스마트 출제(30·40·50)/전체·형식·화면/종이로 시험을 만듭니다 (관리 권한)
 //   GET    /api/tests?studentId=&pending=1  아직 안 본 시험 (pending=today: 오늘의 시험, pending=paper: 출력한 시험)
@@ -16,6 +16,7 @@
 //   시험 날짜·커트라인 (#68): 모든 시험은 화면으로 보내고, 출력해서 종이로 봤으면 위 paper-result 로 결과를 넣습니다.
 //   POST   /api/tests/:testId/printed          시험지를 출력했다고 남깁니다 (체크할 종이 시험에 나옴, 관리 권한)
 //   학생은 자기 시험만, 보호자(또는 관리 권한)는 가족의 아이 시험을 봅니다.
+import { isLanguage, type Language, languageOfDays } from "../../src/lib/language";
 import { buildDeck, type StudyCard } from "../../src/lib/study";
 import {
   checkPaperResultInput,
@@ -65,6 +66,8 @@ import { wordView } from "./words";
 export interface TestScope {
   dayIds: number[];
   dayLabels: string[];
+  /** 범위 단어장의 언어 (#109) */
+  language: Language;
   /** 범위 카드 (같은 철자는 하나, Day 번호 → 단어 순서) */
   cards: StudyCard[];
   cardOf: (wordId: number) => StudyCard | undefined;
@@ -75,7 +78,14 @@ export async function loadScope(db: D1Database, familyId: number, dayIds: number
   const found = await listWordsInDays(db, familyId, dayIds);
   if (found.days.length !== new Set(dayIds).size) return null;
   const days: DayWords[] = found.days.map((d) => ({
-    day: { id: d.id, bookId: d.book_id, bookTitle: d.book_title, dayNumber: d.day_number, title: d.title },
+    day: {
+      id: d.id,
+      bookId: d.book_id,
+      bookTitle: d.book_title,
+      language: d.book_language,
+      dayNumber: d.day_number,
+      title: d.title,
+    },
     words: found.words.filter((w) => w.day_id === d.id).map(wordView),
   }));
   const deck = buildDeck(days);
@@ -87,6 +97,7 @@ export async function loadScope(db: D1Database, familyId: number, dayIds: number
   return {
     dayIds: sorted.map((d) => d.day.id),
     dayLabels: dayLabels(sorted.map((d) => d.day)),
+    language: languageOfDays(sorted.map((d) => d.day)),
     cards: deck,
     cardOf: (wordId) => {
       const key = keyOf.get(wordId);
@@ -158,6 +169,7 @@ export const TEST_ROUTES: Route[] = [
         );
         const tests: TestSummary[] = rows.map((r) => ({
           ...summaryOf(r),
+          language: languageOfDays(days.filter((d) => d.test_id === r.id)),
           dayLabels: dayLabels(
             days
               .filter((d) => d.test_id === r.id)
@@ -254,6 +266,7 @@ export const TEST_ROUTES: Route[] = [
           finishedAt,
           dayIds: scope.dayIds,
           dayLabels: scope.dayLabels,
+          language: scope.language,
           correctCount: items.filter((it) => it.correct).length,
           total: items.length,
           items,
@@ -323,6 +336,7 @@ export const TEST_ROUTES: Route[] = [
           finishedAt: test.finished_at,
           dayIds: scope.dayIds,
           dayLabels: scope.dayLabels,
+          language: scope.language,
           questions,
         };
         return json(body);
@@ -450,8 +464,10 @@ export const TEST_ROUTES: Route[] = [
         const studentId = raw === null ? actor.member.id : Number(raw);
         const denied = await checkStudent(db, actor, studentId);
         if (denied) return denied;
+        const language = new URL(request.url).searchParams.get("language") ?? "en";
+        if (!isLanguage(language)) return fail(400, "invalid_input", "언어를 알 수 없어요.");
         const limit = (await getSettings(db, actor.familyId))?.question_count ?? 30;
-        const rows = await listWordStats(db, actor.familyId, studentId);
+        const rows = (await listWordStats(db, actor.familyId, studentId)).filter((r) => r.language === language);
         let picks = pickReviewWords(
           rows.map((r) => ({
             wordId: r.word_id,
@@ -480,6 +496,7 @@ export const TEST_ROUTES: Route[] = [
         }
         const body: ReviewWords = {
           studentId,
+          language,
           wrongCount: words.filter((w) => w.reason === "wrong").length,
           oldCount: words.filter((w) => w.reason === "old").length,
           dayIds: scope?.dayIds ?? [],
@@ -529,6 +546,7 @@ async function testDetail(db: D1Database, familyId: number, test: TestRow): Prom
     finishedAt: test.finished_at,
     dayIds: scope.dayIds,
     dayLabels: scope.dayLabels,
+    language: scope.language,
     correctCount: test.correct_count,
     total: test.total,
     items,
@@ -595,7 +613,7 @@ export function assignmentOf(row: TestRow): TestAssignment {
   return { testDate: row.test_date, passScore: row.pass_score, attempt: row.attempt, retakeOf: row.retake_of };
 }
 
-function summaryOf(row: TestRow): Omit<TestSummary, "dayLabels"> {
+function summaryOf(row: TestRow): Omit<TestSummary, "dayLabels" | "language"> {
   return {
     id: row.id,
     testNumber: row.test_number,

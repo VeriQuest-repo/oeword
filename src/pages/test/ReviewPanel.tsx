@@ -3,22 +3,23 @@ import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, Panel, PrimaryButton } from "../../components/ui";
 import { OLD_AFTER_DAYS, type ReviewWords } from "../../lib/review";
 import { assignDirections, shuffle } from "../../lib/study";
-import { DIRECTION_LABELS, type TestDirection } from "../../lib/test";
+import { directionLabel, hintLabel, LANGUAGES, languageText } from "../../lib/language";
+import type { TestDirection } from "../../lib/test";
 import type { TestPlan } from "./draft";
 
-/** 학생의 다시 볼 단어를 불러옵니다. 열쇠가 바뀌면 다시 불러옵니다. */
+/** 학생의 다시 볼 단어를 언어마다 불러옵니다 (#109). 단어가 있는 언어만, 하나도 없으면 빈 영어 하나. 열쇠가 바뀌면 다시 불러옵니다. */
 export function useReviewWords(studentId: number | null, refreshKey = 0) {
   const key = studentId === null ? null : `${studentId}:${refreshKey}`;
-  const [loaded, setLoaded] = useState<{ key: string; data: ReviewWords } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; data: ReviewWords[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (key === null) return;
     let alive = true;
     const [id] = key.split(":");
-    api
-      .reviewWords(Number(id))
-      .then((data) => {
-        if (alive) setLoaded({ key, data });
+    Promise.all(LANGUAGES.map((language) => api.reviewWords(Number(id), language)))
+      .then((all) => {
+        const found = all.filter((r) => r.words.length > 0);
+        if (alive) setLoaded({ key, data: found.length > 0 ? found : all.slice(0, 1) });
       })
       .catch((e) => {
         if (alive) setError(errorMessage(e));
@@ -41,21 +42,46 @@ export function reviewCountLabel(data: ReviewWords): string {
 const directions: TestDirection[] = ["en_ko", "ko_en", "mixed"];
 
 // 다시 볼 단어 (#12): 시험에서 틀린 단어와 오래 안 본 단어를 모아 시험합니다.
-export default function ReviewPanel({
+// 영어와 일본어 단어가 모두 있으면 언어마다 칸을 나눠 따로 시험 봅니다 (#109).
+export default function ReviewPanels({
   studentId,
-  canTake,
-  title,
   refreshKey,
-  onStart,
+  title,
+  ...rest
 }: {
   studentId: number;
-  /** 학생 본인일 때만 시험을 볼 수 있습니다. 보호자는 목록만 봅니다. */
+  refreshKey: number;
   canTake: boolean;
   title: string;
-  refreshKey: number;
   onStart: (plan: TestPlan) => void;
 }) {
   const { data, error } = useReviewWords(studentId, refreshKey);
+  if (data === null) return <ReviewPanel data={null} error={error} title={title} {...rest} />;
+  return data.map((d) => (
+    <ReviewPanel
+      key={d.language}
+      data={d}
+      error={error}
+      title={data.length > 1 ? `${title} · ${languageText(d.language).name}` : title}
+      {...rest}
+    />
+  ));
+}
+
+function ReviewPanel({
+  data,
+  error,
+  canTake,
+  title,
+  onStart,
+}: {
+  data: ReviewWords | null;
+  error: string | null;
+  /** 학생 본인일 때만 시험을 볼 수 있습니다. 보호자는 목록만 봅니다. */
+  canTake: boolean;
+  title: string;
+  onStart: (plan: TestPlan) => void;
+}) {
   const [direction, setDirection] = useState<TestDirection>("en_ko");
   const [hint, setHint] = useState(true);
 
@@ -87,7 +113,7 @@ export default function ReviewPanel({
             {data.words.map((w) => (
               <li
                 key={w.key}
-                lang="en"
+                lang={w.language}
                 className={`rounded-xl px-3 py-1.5 text-base font-semibold ${
                   w.reason === "wrong" ? "bg-rose-50 text-rose-800" : "bg-slate-100 text-slate-700"
                 }`}
@@ -101,7 +127,7 @@ export default function ReviewPanel({
               <div className="grid grid-cols-3 gap-2">
                 {directions.map((d) => (
                   <ChoiceButton key={d} selected={direction === d} onClick={() => setDirection(d)} className="text-center!">
-                    {DIRECTION_LABELS[d]}
+                    {directionLabel(d, data.language)}
                   </ChoiceButton>
                 ))}
               </div>
@@ -113,7 +139,7 @@ export default function ReviewPanel({
                     onChange={(e) => setHint(e.target.checked)}
                     className="size-6 shrink-0 accent-indigo-600"
                   />
-                  한→영 문제에 첫 알파벳 보여 주기
+                  {hintLabel(data.language)}
                 </label>
               )}
               <PrimaryButton type="button" onClick={start} className="w-full sm:w-auto">

@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OutlineButton, PrimaryButton } from "../../components/ui";
+import { speakAnswer } from "../../components/useSpeech";
 import { SpeakButton } from "../../components/SpeakButton";
 import { buildChoices } from "../../lib/choices";
 import type { StudyCard, StudyItem } from "../../lib/study";
 
 // 외우기 1단계 가리기·2단계 객관식 카드 (#43). 3단계 주관식은 FlashcardSession 의 카드입니다.
 
-/** 문제 쪽: 영단어→뜻이면 영단어, 뜻→영단어면 품사별 뜻 */
+/** 문제 쪽: 단어→뜻이면 단어, 뜻→단어면 품사별 뜻 */
 export function Prompt({ card }: { card: StudyItem }) {
   return (
     <div className="text-center lg:sticky lg:top-6 lg:flex lg:min-h-72 lg:flex-col lg:items-center lg:justify-center lg:self-start lg:rounded-2xl lg:bg-slate-50 lg:p-8">
       <p className="text-sm text-slate-400">{card.days.join(" · ")}</p>
       {card.direction === "en_ko" ? (
         <>
-          <h2 lang="en" className="mt-2 break-words text-4xl font-bold text-slate-900 sm:text-5xl lg:text-6xl">
+          <h2 lang={card.language} className="mt-2 break-words text-4xl font-bold text-slate-900 sm:text-5xl lg:text-6xl">
             {card.text}
           </h2>
-          <SpeakButton text={card.text} className="mt-4" />
+          <SpeakButton text={card.text} language={card.language} className="mt-4" />
         </>
       ) : (
         <Meanings card={card} className="mt-3 inline-block text-left text-2xl font-bold sm:text-3xl" />
@@ -56,6 +57,7 @@ export function BlindCard({ card, onNext }: { card: StudyItem; onNext: (correct:
           type="button"
           aria-pressed={shown}
           onClick={() => {
+            if (!revealed) speakAnswer(card);
             setShown((v) => !v);
             setRevealed(true);
           }}
@@ -67,7 +69,7 @@ export function BlindCard({ card, onNext }: { card: StudyItem; onNext: (correct:
             card.direction === "en_ko" ? (
               <Meanings card={card} className="text-left text-2xl font-semibold" />
             ) : (
-              <span lang="en" className="break-words text-4xl font-bold text-slate-900">
+              <span lang={card.language} className="break-words text-4xl font-bold text-slate-900">
                 {card.text}
               </span>
             )
@@ -77,7 +79,7 @@ export function BlindCard({ card, onNext }: { card: StudyItem; onNext: (correct:
         </button>
         {shown && card.direction === "ko_en" && (
           <div className="flex justify-center">
-            <SpeakButton text={card.text} />
+            <SpeakButton text={card.text} language={card.language} />
           </div>
         )}
         <p className={`text-center text-base ${revealed ? "text-slate-500" : "font-medium text-amber-700"}`}>
@@ -124,6 +126,12 @@ export function ChoiceCard({
     if (picked !== null) nextButton.current?.focus();
   }, [picked]);
 
+  /** 보기를 고릅니다. 빈 글자는 "모르겠어요" */
+  function pick(key: string) {
+    setPicked(key);
+    speakAnswer(card);
+  }
+
   return (
     <article className="rounded-3xl bg-white p-5 ring-1 ring-slate-200 sm:p-8 lg:grid lg:grid-cols-2 lg:gap-10">
       <Prompt card={card} />
@@ -142,8 +150,8 @@ export function ChoiceCard({
                   key={o.key}
                   type="button"
                   disabled={picked !== null}
-                  onClick={() => setPicked(o.key)}
-                  lang={card.direction === "ko_en" ? "en" : "ko"}
+                  onClick={() => pick(o.key)}
+                  lang={card.direction === "ko_en" ? card.language : "ko"}
                   className={`min-h-20 break-words rounded-2xl border-2 px-4 py-3 text-left text-xl font-semibold ${
                     state === "answer"
                       ? "border-emerald-500 bg-emerald-50 text-emerald-900"
@@ -193,7 +201,7 @@ export function ChoiceCard({
               {last ? "결과 보기" : "다음 카드"}
             </PrimaryButton>
           ) : (
-            <OutlineButton onClick={() => setPicked("")} className="min-h-14 sm:min-w-36">
+            <OutlineButton onClick={() => pick("")} className="min-h-14 sm:min-w-36">
               모르겠어요
             </OutlineButton>
           )}

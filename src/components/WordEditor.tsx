@@ -11,6 +11,7 @@ import {
   type WordView,
   WORD_MAX_LENGTH,
 } from "../lib/words";
+import { type Language, languageText } from "../lib/language";
 import { ErrorText, inputClass, OutlineButton, PrimaryButton } from "./ui";
 
 interface SenseDraft {
@@ -54,7 +55,10 @@ export default function WordEditor({
   resetAfterSave = false,
   findSame,
   sameMode = "merge",
+  language,
 }: {
+  /** 단어장 언어 (#109) */
+  language: Language;
   initial?: WordInput | null;
   submitLabel: string;
   /** 저장에 성공하면 true (실패 문구는 error 로 돌려줌) */
@@ -138,14 +142,14 @@ export default function WordEditor({
           id={`word-${senses[0]?.key}`}
           ref={wordRef}
           className={`${inputClass} text-xl`}
-          lang="en"
+          lang={language}
           autoCapitalize="none"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="next"
           maxLength={WORD_MAX_LENGTH}
-          placeholder="예: present"
+          placeholder={`예: ${languageText(language).example}`}
           autoFocus={autoFocus}
           value={text}
           onChange={(e) => setText(e.target.value)}

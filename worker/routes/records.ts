@@ -15,6 +15,7 @@ import {
   type RecordTest,
   type StudyReport,
 } from "../../src/lib/records";
+import { languageOfDays } from "../../src/lib/language";
 import { addDays } from "../../src/lib/schedule";
 import { dayLabels } from "../../src/lib/test";
 import { listCompletionTimes } from "../db/study";
@@ -98,6 +99,7 @@ export const RECORD_ROUTES: Route[] = [
               .filter((d) => d.test_id === r.id)
               .map((d) => ({ dayNumber: d.day_number, bookId: d.book_id, bookTitle: d.book_title })),
           ),
+          language: languageOfDays(days.filter((d) => d.test_id === r.id)),
           correctCount: r.correct_count,
           total: r.total,
           wrongWords: wrong.filter((w) => w.test_id === r.id).map((w) => w.text),
@@ -125,6 +127,7 @@ export const RECORD_ROUTES: Route[] = [
           frequentWrong: frequentWrong(
             statRows.map((r) => ({
               text: r.text,
+              language: r.language,
               meanings: meaningsLine(
                 (r.meanings ?? "")
                   .split("\x1e")

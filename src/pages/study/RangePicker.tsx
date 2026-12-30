@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import { type BookDetail, type BookSummary, dayLabel } from "../../lib/books";
+import { directionHint, languageText } from "../../lib/language";
 import { CHOICE_COUNT } from "../../lib/choices";
 import type { MemberSummary } from "../../lib/session";
 import type { DayWords } from "../../lib/words";
@@ -31,10 +32,10 @@ export interface StudyPlan {
   extra: StudyCard[];
 }
 
-const directions: { value: StudyDirection; label: string; hint: string }[] = [
-  { value: "en_ko", label: "영단어", hint: "영단어 보고 뜻 쓰기" },
-  { value: "ko_en", label: "뜻", hint: "뜻 보고 영단어 쓰기" },
-  { value: "mixed", label: "영단어/뜻", hint: "반반 섞어서" },
+const directions: { value: StudyDirection; label: (word: string) => string }[] = [
+  { value: "en_ko", label: (word) => word },
+  { value: "ko_en", label: () => "뜻" },
+  { value: "mixed", label: (word) => `${word}/뜻` },
 ];
 
 // 외우기 고르기: 단어장 → Day 여러 개 → 방향 → 단계 (#7, #42, #43)
@@ -98,6 +99,7 @@ export default function RangePicker({
     };
   }, [bookId, studentId]);
 
+  const language = books?.find((b) => b.id === bookId)?.language;
   const days = detail?.days ?? [];
   const pickedDays = days.filter((d) => picked.includes(d.id));
   const wordCount = pickedDays.reduce((sum, d) => sum + d.wordCount, 0);
@@ -250,8 +252,8 @@ export default function RangePicker({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {directions.map((d) => (
                   <ChoiceButton key={d.value} selected={direction === d.value} onClick={() => setDirection(d.value)}>
-                    <span className="block break-words">{d.label}</span>
-                    <span className="block text-sm font-normal opacity-80">{d.hint}</span>
+                    <span className="block break-words">{d.label(languageText(language).word)}</span>
+                    <span className="block text-sm font-normal opacity-80">{directionHint(d.value, language)}</span>
                   </ChoiceButton>
                 ))}
               </div>

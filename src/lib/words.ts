@@ -5,6 +5,7 @@
 // 뜻은 단어장에 적힌 그대로 저장합니다 (채점 기준, CLAUDE.md 5장). 앞뒤·여러 칸 공백만 정리하고,
 // 쉼표·세미콜론은 뜻을 나누는 표시로 봅니다 (괄호 안 제외, #34).
 import { tidy } from "./books";
+import type { Language } from "./language";
 
 export const WORD_MAX_LENGTH = 60;
 export const POS_MAX_LENGTH = 10;
@@ -33,7 +34,15 @@ export interface WordView extends WordInput {
 
 /** GET /api/days/:dayId/words 응답 */
 export interface DayWords {
-  day: { id: number; bookId: number; bookTitle: string; dayNumber: number; title: string | null };
+  day: {
+    id: number;
+    bookId: number;
+    bookTitle: string;
+    /** 단어장 언어 (#109) */
+    language: Language;
+    dayNumber: number;
+    title: string | null;
+  };
   words: WordView[];
 }
 

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ChoiceButton, ErrorText, Panel } from "../../components/ui";
+import { directionLabel } from "../../lib/language";
 import { type CutoffRecord, kstDateOf, type FrequentWrongWord, type RecordTest, type StudyReport } from "../../lib/records";
 import { addDays, dateLabel, WEEKDAY_LABELS, weekdayOf } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
-import { attemptLabel, DIRECTION_LABELS, MODE_LABELS, type TestDetail } from "../../lib/test";
+import { attemptLabel, MODE_LABELS, type TestDetail } from "../../lib/test";
 import TestResult from "../test/TestResult";
 
 // 공부 기록 (#17): 한 주(7일)의 공부한 날·정답률 변화·시험 기록(틀린 단어)과 자주 틀리는 단어.
@@ -347,7 +348,7 @@ function TestList({ tests, onOpen }: { tests: RecordTest[]; onOpen: (testId: num
                     )}
                   </span>
                   <span className="block break-words text-sm text-slate-500">
-                    {t.dayLabels.join(" · ") || "범위 없음"} · {DIRECTION_LABELS[t.direction]}
+                    {t.dayLabels.join(" · ") || "범위 없음"} · {directionLabel(t.direction, t.language)}
                     {t.mode !== "full" && ` · ${MODE_LABELS[t.mode]}`}
                   </span>
                   <span className="mt-1 block break-words text-base text-slate-700">
@@ -356,7 +357,7 @@ function TestList({ tests, onOpen }: { tests: RecordTest[]; onOpen: (testId: num
                     ) : (
                       <>
                         <span className="mr-1 text-sm font-medium text-rose-700">틀린 단어</span>
-                        <span lang="en">{t.wrongWords.join(", ")}</span>
+                        <span lang={t.language}>{t.wrongWords.join(", ")}</span>
                       </>
                     )}
                   </span>
@@ -386,7 +387,7 @@ function FrequentWrong({ words }: { words: FrequentWrongWord[] }) {
           {words.map((w) => (
             <li key={w.text} className="flex items-start gap-3 py-3">
               <span className="min-w-0 flex-1">
-                <span lang="en" className="block break-words text-lg font-bold text-slate-900">
+                <span lang={w.language} className="block break-words text-lg font-bold text-slate-900">
                   {w.text}
                 </span>
                 <span className="block break-words text-base text-slate-600">{w.meanings}</span>

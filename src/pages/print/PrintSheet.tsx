@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { BackButton, ChoiceButton, ErrorText, Panel, PrimaryButton } from "../../components/ui";
+import { directionLabel } from "../../lib/language";
 import { posShort, sensesLine, sheetDate, sheetDensity } from "../../lib/print";
 import type { MemberSummary } from "../../lib/session";
 import { dateLabel } from "../../lib/schedule";
-import { DIRECTION_LABELS, firstLetter, type TestQuestion, type TestSheet } from "../../lib/test";
+import { firstLetter, type TestQuestion, type TestSheet } from "../../lib/test";
 
 type Part = "sheet" | "answers" | "both";
 
@@ -105,7 +106,7 @@ function SheetHeader({ sheet, name, answers }: { sheet: TestSheet; name: string;
       </div>
       <div className="mt-[2mm] flex flex-wrap items-end justify-between gap-x-6 gap-y-1 text-[10.5pt]">
         <p>
-          {sheet.testDate ? dateLabel(sheet.testDate) : sheetDate(sheet.createdAt)} · {sheet.dayLabels.join(" · ")} · {DIRECTION_LABELS[sheet.direction]} ·{" "}
+          {sheet.testDate ? dateLabel(sheet.testDate) : sheetDate(sheet.createdAt)} · {sheet.dayLabels.join(" · ")} · {directionLabel(sheet.direction, sheet.language)} ·{" "}
           {sheet.questions.length}문제
         </p>
         {!answers && (
@@ -148,12 +149,12 @@ function QuestionPage({ sheet, name }: { sheet: TestSheet; name: string }) {
   );
 }
 
-/** 영→한: 영단어 + 품사마다 빈칸. 한→영: 뜻 + 빈칸 (첫 알파벳 힌트를 켰으면 빈칸 앞에). */
+/** 단어→뜻: 단어 + 품사마다 빈칸. 뜻→단어: 뜻 + 빈칸 (첫 글자 힌트를 켰으면 빈칸 앞에). */
 function QuestionBody({ q, hint }: { q: TestQuestion; hint: boolean }) {
   if (q.direction === "en_ko") {
     return (
       <div className="flex gap-[3mm]">
-        <span className="min-w-0 flex-1 break-words font-semibold">{q.text}</span>
+        <span lang={q.language} className="min-w-0 flex-1 break-words font-semibold">{q.text}</span>
         <span className="flex w-[42%] shrink-0 flex-col gap-[1.5mm]">
           {q.senses.map((s) => (
             <span key={s.pos} className="flex items-end gap-[1.5mm]">
@@ -169,7 +170,7 @@ function QuestionBody({ q, hint }: { q: TestQuestion; hint: boolean }) {
     <div className="flex items-end gap-[3mm]">
       <span className="min-w-0 flex-1 break-words">{sensesLine(q.senses)}</span>
       <span className="flex w-[42%] shrink-0 items-end gap-[1.5mm]">
-        {hint && <span className="shrink-0 font-semibold">{firstLetter(q.text)}</span>}
+        {hint && <span lang={q.language} className="shrink-0 font-semibold">{firstLetter(q.text)}</span>}
         <span className="h-[4.5mm] flex-1 border-b border-dotted border-slate-500" />
       </span>
     </div>
@@ -185,7 +186,7 @@ function AnswerPage({ sheet, name }: { sheet: TestSheet; name: string }) {
           <li key={q.wordId} className="flex break-inside-avoid gap-[2mm] border-b border-slate-200 py-[1.2mm]">
             <span className="w-[7mm] shrink-0 text-right tabular-nums">{i + 1}.</span>
             <span className="min-w-0 flex-1 break-words">
-              <span className="font-semibold">{q.text}</span>
+              <span lang={q.language} className="font-semibold">{q.text}</span>
               <span className="ml-[2mm] text-slate-700">{sensesLine(q.senses)}</span>
             </span>
           </li>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ErrorText, Panel, PrimaryButton } from "../../components/ui";
-import { attemptLabel, DIRECTION_LABELS, MODE_LABELS, type TestSummary } from "../../lib/test";
+import { directionLabel } from "../../lib/language";
+import { attemptLabel, MODE_LABELS, type TestSummary } from "../../lib/test";
 import type { TestPlan } from "./draft";
 
 /** 오늘의 시험: 학생에게 만들어 보낸 시험 중 시험 날짜가 오늘이고 아직 안 본 것 (#14, #68) */
@@ -30,14 +31,14 @@ export function usePendingScreenTests(studentId: number, refreshKey = 0) {
 
 /** 예: "3회 · Day 4·5·6 · 30문제 · 영→한 · 스마트 · 커트라인 80점", 재시험이면 "5회 재시험(2차) · …" */
 export function testLine(
-  t: Pick<TestSummary, "testNumber" | "dayLabels" | "total" | "direction" | "mode"> &
+  t: Pick<TestSummary, "testNumber" | "dayLabels" | "language" | "total" | "direction" | "mode"> &
     Partial<Pick<TestSummary, "attempt" | "passScore">>,
 ): string {
   return [
     attemptLabel({ testNumber: t.testNumber, attempt: t.attempt ?? 1 }),
     t.dayLabels.join(" · "),
     `${t.total}문제`,
-    DIRECTION_LABELS[t.direction],
+    directionLabel(t.direction, t.language),
     MODE_LABELS[t.mode],
     t.passScore !== null && t.passScore !== undefined && `커트라인 ${t.passScore}점`,
   ]

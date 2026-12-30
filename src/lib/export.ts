@@ -1,14 +1,16 @@
 // 내 데이터 내려받기 (#86): 가족 전체의 단어장·시험 기록·공부 기록을 엑셀 시트로 만듭니다.
 // 기록 보관용이라 다시 올리기(가져오기)는 없습니다 (2026-12-05 결정).
 // 시험 기록은 문항별 시트 없이 "틀린 단어" 칸만 둡니다 (2026-12-05 결정).
+import { directionLabel, type Language, languageOfDays, languageText } from "./language";
 import { todayKst } from "./schedule";
 import { STAGES, type StudyDirection, type StudyStage } from "./study";
-import { attemptLabel, DIRECTION_LABELS, MODE_LABELS, passedOf, scoreOf, type TestDirection, type TestMode } from "./test";
+import { attemptLabel, MODE_LABELS, passedOf, scoreOf, type TestDirection, type TestMode } from "./test";
 import type { Cell, Sheet } from "./xlsx";
 
 /** 단어장 뜻 한 줄 (뜻이 없는 단어는 pos·meaning 이 null) */
 export interface ExportMeaningRow {
   bookTitle: string;
+  language: Language;
   archived: boolean;
   dayNumber: number;
   wordId: number;
@@ -20,6 +22,7 @@ export interface ExportMeaningRow {
 export interface ExportDay {
   bookId: number;
   bookTitle: string;
+  language: Language;
   dayNumber: number;
 }
 
@@ -65,19 +68,19 @@ export function rangeText(days: ExportDay[]): string {
 
 /** 단어장 시트: 한 줄 = 단어 하나의 품사 하나. 같은 품사의 뜻은 ", " 로 잇습니다. */
 export function wordSheet(rows: ExportMeaningRow[]): Sheet {
-  const out: Cell[][] = [["단어장", "Day", "단어", "품사", "뜻"]];
+  const out: Cell[][] = [["단어장", "언어", "Day", "단어", "품사", "뜻"]];
   let last: { wordId: number; pos: string | null } | null = null;
   for (const row of rows) {
     const current = out[out.length - 1]!;
     if (last && last.wordId === row.wordId && last.pos === row.pos && row.meaning !== null) {
-      current[4] = current[4] ? `${current[4]}, ${row.meaning}` : row.meaning;
+      current[5] = current[5] ? `${current[5]}, ${row.meaning}` : row.meaning;
       continue;
     }
     const book = row.archived ? `${row.bookTitle} (보관)` : row.bookTitle;
-    out.push([book, row.dayNumber, row.word, row.pos, row.meaning]);
+    out.push([book, languageText(row.language).name, row.dayNumber, row.word, row.pos, row.meaning]);
     last = { wordId: row.wordId, pos: row.pos };
   }
-  return { name: "단어장", rows: out, widths: [18, 6, 18, 8, 40] };
+  return { name: "단어장", rows: out, widths: [18, 8, 6, 18, 8, 40] };
 }
 
 export function testSheet(rows: ExportTestRow[]): Sheet {
@@ -92,7 +95,7 @@ export function testSheet(rows: ExportTestRow[]): Sheet {
       attemptLabel(t),
       MEDIUM_LABELS[t.medium],
       MODE_LABELS[t.mode],
-      DIRECTION_LABELS[t.direction],
+      directionLabel(t.direction, languageOfDays(t.days)),
       rangeText(t.days),
       t.total,
       t.correct,
@@ -114,7 +117,7 @@ export function studySheet(rows: ExportStudyRow[]): Sheet {
       s.studentName,
       todayKst(new Date(s.completedAt)),
       STAGE_LABELS[s.stage],
-      DIRECTION_LABELS[s.direction],
+      directionLabel(s.direction, languageOfDays(s.days)),
       rangeText(s.days),
       s.wordCount,
     ]);

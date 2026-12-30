@@ -1,5 +1,6 @@
 // D1 테이블 한 줄(row)의 모양. migrations/0001_init.sql 과 맞춥니다.
 
+import type { Language } from "../../src/lib/language";
 import type { ManageMode, MemberRole } from "../../src/lib/permissions";
 
 // 역할·관리 방식은 화면과 함께 쓰므로 src/lib/permissions.ts 에 정의합니다.
@@ -32,6 +33,8 @@ export interface Book {
   id: number;
   family_id: number;
   title: string;
+  /** 외우는 말 (0007_book_language.sql) */
+  language: Language;
   sort_order: number;
   archived_at: string | null;
   created_at: string;

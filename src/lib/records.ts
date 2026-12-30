@@ -2,6 +2,7 @@
 //
 // 날짜는 한국 시간(KST) 기준입니다. 시험 날짜는 시험을 시작한(종이 시험은 만든) 시각(test.created_at),
 // 외우기는 단계를 끝까지 마친 시각(study_completion.completed_at)으로 셉니다.
+import type { Language } from "./language";
 import { addDays, isValidDate, todayKst } from "./schedule";
 import type { TestDirection, TestMode } from "./test";
 import { wordKey } from "./words";
@@ -27,6 +28,7 @@ export interface RecordTest {
   medium: "screen" | "paper";
   createdAt: string;
   dayLabels: string[];
+  language: Language;
   correctCount: number;
   total: number;
   /** 틀린 단어 철자 (문제 번호 순서) */
@@ -67,6 +69,7 @@ export interface CutoffAttempt {
 /** 자주 틀리는 단어 (같은 철자는 하나로 합침) */
 export interface FrequentWrongWord {
   text: string;
+  language: Language;
   /** 품사별 뜻을 한 줄로. 예: "명사 선물 · 형용사 출석한" */
   meanings: string;
   wrongCount: number;
@@ -162,6 +165,7 @@ export function averageOf(tests: readonly { correctCount: number; total: number 
 export function frequentWrong(
   rows: readonly {
     text: string;
+    language: Language;
     meanings: string;
     wrongCount: number;
     correctCount: number;
@@ -181,6 +185,7 @@ export function frequentWrong(
     const newer = row.lastSeenAt > prev.lastSeenAt;
     byKey.set(key, {
       text: prev.text,
+      language: prev.language,
       meanings: prev.meanings || row.meanings,
       wrongCount: prev.wrongCount + row.wrongCount,
       correctCount: prev.correctCount + row.correctCount,

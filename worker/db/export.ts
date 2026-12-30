@@ -1,11 +1,13 @@
 // 내 데이터 내려받기 (#86): 가족 전체 기록 읽기. D1 쿼리는 worker/db/ 안에만 둡니다 (CLAUDE.md 4장).
 // 다른 가족의 기록이 섞이지 않게 모든 쿼리를 family_id 로 묶습니다.
 import type { ExportData, ExportDay } from "../../src/lib/export";
+import type { Language } from "../../src/lib/language";
 import type { StudyDirection, StudyStage } from "../../src/lib/study";
 import type { TestDirection, TestMode } from "../../src/lib/test";
 
 interface MeaningDbRow {
   book_title: string;
+  language: Language;
   archived_at: string | null;
   day_number: number;
   word_id: number;
@@ -42,6 +44,7 @@ interface DayDbRow {
   owner_id: number;
   book_id: number;
   book_title: string;
+  language: Language;
   day_number: number;
 }
 
@@ -49,7 +52,7 @@ function groupDays(rows: DayDbRow[]): Map<number, ExportDay[]> {
   const map = new Map<number, ExportDay[]>();
   for (const r of rows) {
     const list = map.get(r.owner_id) ?? [];
-    list.push({ bookId: r.book_id, bookTitle: r.book_title, dayNumber: r.day_number });
+    list.push({ bookId: r.book_id, bookTitle: r.book_title, language: r.language, dayNumber: r.day_number });
     map.set(r.owner_id, list);
   }
   return map;
@@ -59,7 +62,7 @@ export async function readExportData(db: D1Database, familyId: number): Promise<
   const [meanings, tests, testDays, wrong, study, studyDays] = await db.batch<unknown>([
     db
       .prepare(
-        `SELECT b.title AS book_title, b.archived_at, d.day_number, w.id AS word_id, w.text AS word, m.pos, m.text AS meaning
+        `SELECT b.title AS book_title, b.language, b.archived_at, d.day_number, w.id AS word_id, w.text AS word, m.pos, m.text AS meaning
          FROM book b
          JOIN day d ON d.book_id = b.id
          JOIN word w ON w.day_id = d.id
@@ -82,7 +85,7 @@ export async function readExportData(db: D1Database, familyId: number): Promise<
       .bind(familyId),
     db
       .prepare(
-        `SELECT td.test_id AS owner_id, b.id AS book_id, b.title AS book_title, d.day_number
+        `SELECT td.test_id AS owner_id, b.id AS book_id, b.title AS book_title, b.language, d.day_number
          FROM test_day td
          JOIN test t ON t.id = td.test_id
          JOIN member s ON s.id = t.student_id
@@ -113,7 +116,7 @@ export async function readExportData(db: D1Database, familyId: number): Promise<
       .bind(familyId),
     db
       .prepare(
-        `SELECT cd.completion_id AS owner_id, b.id AS book_id, b.title AS book_title, d.day_number
+        `SELECT cd.completion_id AS owner_id, b.id AS book_id, b.title AS book_title, b.language, d.day_number
          FROM study_completion_day cd
          JOIN study_completion c ON c.id = cd.completion_id
          JOIN member s ON s.id = c.student_id
@@ -136,7 +139,7 @@ export async function readExportData(db: D1Database, familyId: number): Promise<
 
   return {
     meanings: (meanings!.results as MeaningDbRow[]).map((r) => ({
-      bookTitle: r.book_title,
+      bookTitle: r.book_title, language: r.language,
       archived: r.archived_at !== null,
       dayNumber: r.day_number,
       wordId: r.word_id,

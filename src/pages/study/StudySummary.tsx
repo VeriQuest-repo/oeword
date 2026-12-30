@@ -78,7 +78,7 @@ export default function StudySummary({
           <ul className="divide-y divide-slate-100">
             {wrong.map((c) => (
               <li key={c.key} className="py-3">
-                <p lang="en" className="break-words text-xl font-bold text-slate-900">
+                <p lang={c.language} className="break-words text-xl font-bold text-slate-900">
                   {c.text}
                 </p>
                 <ul className="mt-1 space-y-0.5">

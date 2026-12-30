@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { ErrorText, inputClass, OutlineButton, PrimaryButton } from "../../components/ui";
+import { type Language, languageText } from "../../lib/language";
 import { groupRows, PASTE_MAX_WORDS, parseRows, type PasteRow, type PasteWord, toWordInputs } from "../../lib/paste";
 import { type DayWords, wordKey } from "../../lib/words";
 
@@ -8,10 +9,13 @@ import { type DayWords, wordKey } from "../../lib/words";
 // 붙여넣기 → 미리보기(단어별로 묶임, 칸이 빠진 줄 표시·고치기) → 저장
 export default function PastePanel({
   dayId,
+  language,
   existing,
   onSaved,
 }: {
   dayId: number;
+  /** 단어장 언어 (#109) */
+  language: Language;
   /** 이 Day 에 이미 있는 단어 (겹치면 알려 줌) */
   existing: string[];
   /** mergedCount: 이미 있던 단어에 뜻을 합친 수 (#35) */
@@ -63,7 +67,7 @@ export default function PastePanel({
         <textarea
           id={`paste-${dayId}`}
           className={`${inputClass} min-h-48 py-3 font-mono text-base`}
-          placeholder={"present\t명사\t선물, 현재\npresent\t형용사\t출석한, 현재의\ngive\t동사\t(~을) 주다"}
+          placeholder={languageText(language).pasteExample}
           spellCheck={false}
           autoCapitalize="none"
           value={text}
@@ -111,6 +115,7 @@ export default function PastePanel({
             key={word.rows[0]!.line}
             index={index}
             word={word}
+            language={language}
             duplicate={existingSet.has(wordKey(word.text))}
             onChangeRow={updateRow}
             onRemove={() => removeRows(word.rows.map((r) => r.line))}
@@ -132,12 +137,14 @@ export default function PastePanel({
 function PasteCard({
   index,
   word,
+  language,
   duplicate,
   onChangeRow,
   onRemove,
 }: {
   index: number;
   word: PasteWord;
+  language: Language;
   duplicate: boolean;
   onChangeRow: (line: number, change: Partial<PasteRow>) => void;
   onRemove: () => void;
@@ -153,7 +160,7 @@ function PasteCard({
       <div className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:grid-cols-[2rem_minmax(0,1fr)_auto]">
         <span className="pt-1 text-right text-base text-slate-400">{index + 1}</span>
         <div className="min-w-0">
-          <p lang="en" className="break-words text-xl font-semibold text-slate-900">
+          <p lang={language} className="break-words text-xl font-semibold text-slate-900">
             {word.text || <span className="text-rose-600">(단어 없음)</span>}
           </p>
           <ul className="mt-1 space-y-0.5">
@@ -199,7 +206,7 @@ function PasteCard({
               <input
                 aria-label={`${row.line}번째 줄 단어`}
                 className={inputClass}
-                lang="en"
+                lang={language}
                 autoCapitalize="none"
                 spellCheck={false}
                 placeholder="단어"
