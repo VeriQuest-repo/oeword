@@ -1,9 +1,9 @@
 // 단어장·Day API (#4). 읽기는 구성원을 고른 누구나, 쓰기는 관리 권한이 있어야 합니다.
 //
 //   GET    /api/books?archived=1        단어장 목록 (archived=1 이면 보관한 것도)
-//   POST   /api/books                   단어장 만들기 { title }
+//   POST   /api/books                   단어장 만들기 { title, language? } (언어를 비우면 영어, #109)
 //   GET    /api/books/:bookId           단어장 한 권과 Day 목록
-//   PATCH  /api/books/:bookId           이름 바꾸기 { title }, 보관 { archived: true }, 다시 꺼내기 { archived: false }
+//   PATCH  /api/books/:bookId           이름 바꾸기 { title }, 언어 바꾸기 { language }, 보관 { archived: true }, 다시 꺼내기 { archived: false }
 //   POST   /api/books/:bookId/days      Day 추가 { dayNumber?, title? } (번호를 비우면 마지막 번호 + 1)
 //   PATCH  /api/days/:dayId             Day 번호·제목 고치기 { dayNumber?, title? }
 //   POST   /api/days/:dayId/move        Day 순서 바꾸기 { direction: "up" | "down" }
@@ -16,6 +16,7 @@ import {
   checkDayTitle,
   type DaySummary,
 } from "../../src/lib/books";
+import { isLanguage, type Language } from "../../src/lib/language";
 import {
   type BookRow,
   createBook,
@@ -43,6 +44,7 @@ export function bookSummary(row: BookRow): BookSummary {
   return {
     id: row.id,
     title: row.title,
+    language: row.language,
     archived: row.archived_at !== null,
     dayCount: row.day_count,
     wordCount: row.word_count,
@@ -87,9 +89,11 @@ export const BOOK_ROUTES: Route[] = [
         if (!body) return BAD_INPUT();
         const title = checkBookTitle(body.title);
         if (!title.ok) return fail(400, "invalid_input", title.message);
+        if (body.language !== undefined && !isLanguage(body.language)) return BAD_INPUT();
         const book = await createBook(db, {
           familyId: actor.familyId,
           title: title.value,
+          language: body.language,
           sortOrder: await nextBookSortOrder(db, actor.familyId),
         });
         const detail = await bookDetail(db, actor.familyId, book.id);
@@ -111,11 +115,15 @@ export const BOOK_ROUTES: Route[] = [
         if (actor instanceof Response) return actor;
         const body = asObject(await readJson(request));
         if (!body) return BAD_INPUT();
-        const change: { title?: string; archivedAt?: string | null } = {};
+        const change: { title?: string; language?: Language; archivedAt?: string | null } = {};
         if (body.title !== undefined) {
           const title = checkBookTitle(body.title);
           if (!title.ok) return fail(400, "invalid_input", title.message);
           change.title = title.value;
+        }
+        if (body.language !== undefined) {
+          if (!isLanguage(body.language)) return BAD_INPUT();
+          change.language = body.language;
         }
         if (body.archived !== undefined) {
           if (typeof body.archived !== "boolean") return BAD_INPUT();

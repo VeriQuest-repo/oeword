@@ -35,7 +35,7 @@ export interface PasteWord {
 
 export const PASTE_MAX_WORDS = 300;
 
-const HEADER_WORDS = new Set(["단어", "영단어", "영어", "word", "words", "english"]);
+const HEADER_WORDS = new Set(["단어", "영단어", "영어", "일본어", "word", "words", "english"]);
 
 /** 탭·줄바꿈으로 된 표 글자를 칸으로 나눕니다. 엑셀이 따옴표로 감싼 칸(칸 안 줄바꿈)도 읽습니다. */
 export function parseTable(text: string): string[][] {

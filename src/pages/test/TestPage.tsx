@@ -8,7 +8,7 @@ import { isBlank, isoSeconds, type TestDetail, type TestQuestion } from "../../l
 import { wordKey } from "../../lib/words";
 import { clearDraft, loadDraft, saveDraft, type TestDraft, type TestPlan } from "./draft";
 import AssignedTests from "./AssignedTests";
-import ReviewPanel from "./ReviewPanel";
+import ReviewPanels from "./ReviewPanel";
 import TestHistory from "./TestHistory";
 import TestPicker from "./TestPicker";
 import TestResult from "./TestResult";
@@ -27,6 +27,7 @@ export function retryPlan(detail: TestDetail): TestPlan {
       key: wordKey(it.text),
       wordId: it.wordId,
       text: it.text,
+      language: detail.language,
       senses: it.senses,
       days: it.days,
       direction: it.direction,
@@ -219,7 +220,7 @@ export default function TestPage({
         <p className="text-base text-slate-500">혼자 연습하려면 "셀프 테스트" 메뉴에서 범위를 골라 시험을 봐요.</p>
       )}
       {section === "self" && member.role === "student" && (
-        <ReviewPanel studentId={member.id} canTake title="다시 볼 단어" refreshKey={refreshKey} onStart={begin} />
+        <ReviewPanels studentId={member.id} canTake title="다시 볼 단어" refreshKey={refreshKey} onStart={begin} />
       )}
       {section === "self" && <TestPicker member={member} onStart={begin} />}
       {member.role !== "student" && students.length > 1 && (
@@ -246,7 +247,7 @@ export default function TestPage({
         />
       )}
       {section === "self" && member.role !== "student" && historyOf !== null && (
-        <ReviewPanel
+        <ReviewPanels
           studentId={historyOf}
           canTake={false}
           title={`${kidName}의 다시 볼 단어`}

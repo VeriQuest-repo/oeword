@@ -44,3 +44,9 @@ npx wrangler d1 migrations apply oeword --remote   # 배포 D1에 적용 (사람
 | 인덱스 | 내용 |
 | --- | --- |
 | `test_retake_attempt` | `test(retake_of, attempt)` UNIQUE. 같은 시험의 같은 차 재시험은 하나만 (#89). 만들기 전에 안 본 중복 재시험을 지웁니다 |
+
+## 칸 (0007_book_language.sql)
+
+| 칸 | 내용 |
+| --- | --- |
+| `book.language` | 단어장 언어 (`en` 영어, `ja` 일본어). 이미 있던 단어장은 모두 `en` (#109) |

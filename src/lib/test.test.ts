@@ -64,6 +64,8 @@ describe("힌트·걸린 시간", () => {
     expect(firstLetter("Apple")).toBe("a");
     expect(firstLetter("(be) able to")).toBe("b");
     expect(firstLetter("~ off")).toBe("o");
+    expect(firstLetter("(お)みず")).toBe("お");
+    expect(firstLetter("〜たい")).toBe("た");
   });
 
   it("걸린 시간", () => {

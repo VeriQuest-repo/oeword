@@ -4,7 +4,7 @@ import type { StudyCard } from "./study";
 
 // oxlint-disable-next-line unicorn/no-array-sort -- 비교용 복사본 정렬
 const sorted = (list: string[]) => [...list].sort();
-const card = (key: string): StudyCard => ({ key, wordId: key.length, text: key, senses: [], days: ["Day 1"] });
+const card = (key: string): StudyCard => ({ key, wordId: key.length, text: key, language: "en", senses: [], days: ["Day 1"] });
 const cards = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => card(`${prefix}${i}`));
 const stat = (lastCorrect: boolean, lastSeenAt: string, wrongCount = lastCorrect ? 0 : 1): KeyStat => ({
   lastCorrect,

@@ -35,6 +35,22 @@ describe("단어장 API", () => {
     expect(list.body.books.map((b: { title: string }) => b.title)).toEqual(["학원 단어장 1권", "연습용"]);
   });
 
+  it("언어를 고르지 않으면 영어, 일본어로 만들거나 바꿀 수 있고, 모르는 언어는 막는다 (#109)", async () => {
+    const { db, guardian } = await setup();
+    const post = (body: unknown) => call(db, "/api/books", { method: "POST", body, cookie: guardian });
+    expect((await post({ title: "영어책" })).body.book.language).toBe("en");
+    const ja = await post({ title: "일본어책", language: "ja" });
+    expect(ja.body.book.language).toBe("ja");
+    expect((await post({ title: "다른 책", language: "fr" })).status).toBe(400);
+
+    const path = `/api/books/${ja.body.book.id}`;
+    const renamed = await call(db, path, { method: "PATCH", body: { title: "일본어 1권" }, cookie: guardian });
+    expect(renamed.body.book).toMatchObject({ title: "일본어 1권", language: "ja" });
+    const changed = await call(db, path, { method: "PATCH", body: { language: "en" }, cookie: guardian });
+    expect(changed.body.book.language).toBe("en");
+    expect((await call(db, path, { method: "PATCH", body: { language: "fr" }, cookie: guardian })).status).toBe(400);
+  });
+
   it("보관한 단어장은 목록에서 빠지지만 지워지지 않고, 다시 꺼낼 수 있다", async () => {
     const { db, guardian } = await setup();
     const book = await call(db, "/api/books", { method: "POST", body: { title: "지난 단어장" }, cookie: guardian });

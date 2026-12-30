@@ -4,14 +4,11 @@ import { ChoiceButton, ErrorText, Panel, PrimaryButton } from "../../components/
 import { type BookDetail, type BookSummary, dayLabel } from "../../lib/books";
 import type { MemberSummary } from "../../lib/session";
 import { assignDirections, buildDeck, shuffle } from "../../lib/study";
-import { DIRECTION_LABELS, type TestDirection } from "../../lib/test";
+import { directionHint, directionLabel, hintLabel } from "../../lib/language";
+import { type TestDirection } from "../../lib/test";
 import type { TestPlan } from "./draft";
 
-const directions: { value: TestDirection; hint: string }[] = [
-  { value: "en_ko", hint: "영단어 보고 뜻 쓰기" },
-  { value: "ko_en", hint: "뜻 보고 영단어 쓰기" },
-  { value: "mixed", hint: "반반 섞어서" },
-];
+const directions: TestDirection[] = ["en_ko", "ko_en", "mixed"];
 
 // 새 시험 고르기 (#10): 단어장 → Day 여러 개 → 형식(영→한·한→영·섞기) → 첫 알파벳 힌트
 export default function TestPicker({ member, onStart }: { member: MemberSummary; onStart: (plan: TestPlan) => void }) {
@@ -42,6 +39,7 @@ export default function TestPicker({ member, onStart }: { member: MemberSummary;
       .catch((e) => setError(errorMessage(e)));
   }, [bookId]);
 
+  const language = books?.find((b) => b.id === bookId)?.language;
   const days = detail?.days ?? [];
   const pickedDays = days.filter((d) => picked.includes(d.id));
   const wordCount = pickedDays.reduce((sum, d) => sum + d.wordCount, 0);
@@ -148,9 +146,9 @@ export default function TestPicker({ member, onStart }: { member: MemberSummary;
               <h3 className="mb-3 text-lg font-semibold text-slate-800">형식</h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {directions.map((d) => (
-                  <ChoiceButton key={d.value} selected={direction === d.value} onClick={() => setDirection(d.value)}>
-                    <span className="block break-words">{DIRECTION_LABELS[d.value]}</span>
-                    <span className="block text-sm font-normal opacity-80">{d.hint}</span>
+                  <ChoiceButton key={d} selected={direction === d} onClick={() => setDirection(d)}>
+                    <span className="block break-words">{directionLabel(d, language)}</span>
+                    <span className="block text-sm font-normal opacity-80">{directionHint(d, language)}</span>
                   </ChoiceButton>
                 ))}
               </div>
@@ -162,7 +160,7 @@ export default function TestPicker({ member, onStart }: { member: MemberSummary;
                     onChange={(e) => setHint(e.target.checked)}
                     className="size-6 shrink-0 accent-indigo-600"
                   />
-                  한→영 문제에 첫 알파벳 보여 주기
+                  {hintLabel(language)}
                 </label>
               )}
             </Panel>

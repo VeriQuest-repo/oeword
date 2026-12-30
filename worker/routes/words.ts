@@ -45,7 +45,14 @@ export async function dayWords(db: D1Database, familyId: number, dayId: number):
   if (!day) return null;
   const words = await listWords(db, day.id);
   return {
-    day: { id: day.id, bookId: day.book_id, bookTitle: day.book_title, dayNumber: day.day_number, title: day.title },
+    day: {
+      id: day.id,
+      bookId: day.book_id,
+      bookTitle: day.book_title,
+      language: day.book_language,
+      dayNumber: day.day_number,
+      title: day.title,
+    },
     words: words.map(wordView),
   };
 }

@@ -42,6 +42,7 @@ describe("정답률", () => {
 
 const row = (text: string, wrongCount: number, lastSeenAt: string, extra = {}) => ({
   text,
+  language: "en" as const,
   meanings: `명사 ${text}뜻`,
   wrongCount,
   correctCount: 1,

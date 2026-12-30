@@ -5,6 +5,7 @@
 // - 한→영(ko_en): 쓴 영단어 그대로. 예: "present"
 // 품사 이름으로 저장하므로 나중에 단어장의 품사 순서가 바뀌어도 답이 엉키지 않습니다.
 import { gradeEnKo, gradeKoEn, type SenseGrade } from "./grading";
+import type { Language } from "./language";
 import type { StudyCard, StudyDirection } from "./study";
 import type { Sense } from "./words";
 
@@ -22,12 +23,6 @@ export const MODE_LABELS: Record<TestMode, string> = {
   smart: "스마트",
   full: "전체",
   review: "다시 보기",
-};
-
-export const DIRECTION_LABELS: Record<TestDirection, string> = {
-  en_ko: "영→한",
-  ko_en: "한→영",
-  mixed: "섞기",
 };
 
 /** 시험 한 문항 (화면이 들고 있는 모양) */
@@ -77,6 +72,8 @@ export interface TestDetail extends TestAssignment {
   finishedAt: string | null;
   dayIds: number[];
   dayLabels: string[];
+  /** 범위 단어장의 언어 (#109) */
+  language: Language;
   correctCount: number;
   total: number;
   items: TestItemResult[];
@@ -120,6 +117,8 @@ export interface TestSheet extends TestAssignment {
   finishedAt: string | null;
   dayIds: number[];
   dayLabels: string[];
+  /** 범위 단어장의 언어 (#109) */
+  language: Language;
   questions: TestQuestion[];
 }
 
@@ -133,6 +132,8 @@ export interface TestSummary extends TestAssignment {
   createdAt: string;
   finishedAt: string | null;
   dayLabels: string[];
+  /** 범위 단어장의 언어 (#109) */
+  language: Language;
   correctCount: number;
   total: number;
 }
@@ -198,9 +199,9 @@ export function isBlank(answer: ItemAnswer | undefined): boolean {
   return Object.values(answer).every((v) => v.trim() === "");
 }
 
-/** 첫 알파벳 힌트: 영단어의 첫 글자 (괄호·물결 같은 기호는 건너뜀). 예: "(be) able" → "b" */
+/** 첫 글자 힌트: 영단어의 첫 알파벳, 일본어의 첫 글자 (괄호·물결 같은 기호는 건너뜀). 예: "(be) able" → "b", "(お)みず" → "お" */
 export function firstLetter(word: string): string {
-  return /[A-Za-z]/.exec(word)?.[0]?.toLowerCase() ?? word.trim().charAt(0);
+  return /[A-Za-z\u3041-\u3096\u30a1-\u30fa\u4e00-\u9fff]/.exec(word)?.[0]?.toLowerCase() ?? word.trim().charAt(0);
 }
 
 /** 걸린 시간. 예: "12분 30초", "45초". 1초 미만·알 수 없으면 null */

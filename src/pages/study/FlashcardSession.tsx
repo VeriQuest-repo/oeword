@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { SpeakButton } from "../../components/SpeakButton";
 import { OutlineButton, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
-import { useAutoSpeak } from "../../components/useSpeech";
+import { speakAnswer, useAutoSpeak } from "../../components/useSpeech";
+import { languageText } from "../../lib/language";
 import { gradeEnKo, gradeKoEn, type WordGrade } from "../../lib/grading";
 import type { StudyCard, StudyItem, StudyStage } from "../../lib/study";
 import { BlindCard, ChoiceCard, PosTag } from "./StageCards";
@@ -10,7 +11,7 @@ import { BlindCard, ChoiceCard, PosTag } from "./StageCards";
 /** 카드별 결과: 열쇠(wordKey) → 맞혔는지 */
 export type SessionResult = Map<string, boolean>;
 
-// 플래시카드 (#7). 영단어→뜻 카드는 품사별 입력칸에 뜻을, 뜻→영단어 카드는 영단어를 적으면
+// 플래시카드 (#7). 단어→뜻 카드는 품사별 입력칸에 뜻을, 뜻→단어 카드는 단어를 적으면
 // 바로 채점하고 단어장 내용을 보여 줍니다.
 export default function FlashcardSession({
   cards,
@@ -136,10 +137,10 @@ function Flashcard({
     <article className="rounded-3xl bg-white p-5 ring-1 ring-slate-200 sm:p-8 lg:grid lg:grid-cols-2 lg:gap-10">
       <div className="text-center lg:sticky lg:top-6 lg:flex lg:min-h-72 lg:flex-col lg:items-center lg:justify-center lg:self-start lg:rounded-2xl lg:bg-slate-50 lg:p-8">
         <p className="text-sm text-slate-400">{card.days.join(" · ")}</p>
-        <h2 lang="en" className="mt-2 break-words text-4xl font-bold text-slate-900 sm:text-5xl lg:text-6xl">
+        <h2 lang={card.language} className="mt-2 break-words text-4xl font-bold text-slate-900 sm:text-5xl lg:text-6xl">
           {card.text}
         </h2>
-        <SpeakButton text={card.text} className="mt-4" />
+        <SpeakButton text={card.text} language={card.language} className="mt-4" />
       </div>
 
       <form
@@ -235,7 +236,7 @@ function Flashcard({
   );
 }
 
-// 뜻→영단어 카드: 품사별 단어장 뜻을 보여 주고 영단어 하나를 적습니다.
+// 뜻→단어 카드: 품사별 단어장 뜻을 보여 주고 단어 하나를 적습니다.
 function WordCard({
   card,
   last,
@@ -245,6 +246,7 @@ function WordCard({
   last: boolean;
   onNext: (correct: boolean) => void;
 }) {
+  const { word: wordName } = languageText(card.language);
   const [answer, setAnswer] = useState("");
   const [correct, setCorrect] = useState<boolean | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -260,6 +262,7 @@ function WordCard({
 
   function check(giveUp = false) {
     setCorrect(giveUp ? false : gradeKoEn(card.text, answer));
+    speakAnswer(card);
   }
 
   return (
@@ -286,7 +289,7 @@ function WordCard({
       >
         <div>
           <label htmlFor="answer-word" className="mb-2 flex items-center gap-2 text-lg font-semibold text-slate-700">
-            영단어
+            {wordName}
             {correct !== null && (
               <span className={correct ? "text-emerald-600" : "text-rose-600"}>{correct ? "맞음" : "틀림"}</span>
             )}
@@ -297,8 +300,8 @@ function WordCard({
             value={answer}
             readOnly={correct !== null}
             onChange={(e) => setAnswer(e.target.value)}
-            placeholder="영단어를 적어 보세요"
-            lang="en"
+            placeholder={`${wordName}를 적어 보세요`}
+            lang={card.language}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -314,11 +317,11 @@ function WordCard({
           />
           {correct !== null && (
             <p className="mt-2 rounded-xl bg-slate-50 px-4 py-2 text-lg text-slate-800">
-              <span className="mr-2 text-sm font-medium text-slate-500">단어장 영단어</span>
-              <span lang="en" className="font-bold">
+              <span className="mr-2 text-sm font-medium text-slate-500">단어장 {wordName}</span>
+              <span lang={card.language} className="font-bold">
                 {card.text}
               </span>
-              <SpeakButton text={card.text} small className="ml-3 align-middle" />
+              <SpeakButton text={card.text} language={card.language} small className="ml-3 align-middle" />
             </p>
           )}
         </div>

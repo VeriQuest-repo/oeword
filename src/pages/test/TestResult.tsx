@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { BackButton, OutlineButton, Panel, PrimaryButton } from "../../components/ui";
 import { SpeakButton } from "../../components/SpeakButton";
+import { directionLabel, type Language, languageText } from "../../lib/language";
 import {
   attemptLabel,
-  DIRECTION_LABELS,
   durationLabel,
   MODE_LABELS,
   scoreOf,
@@ -59,9 +59,9 @@ export default function TestResult({
           {testDateLabel(detail.createdAt)}
         </p>
         <p className="mt-0.5 text-base text-slate-500">
-          {detail.dayLabels.join(" · ")} · {DIRECTION_LABELS[detail.direction]}
+          {detail.dayLabels.join(" · ")} · {directionLabel(detail.direction, detail.language)}
           {detail.mode !== "full" && ` · ${MODE_LABELS[detail.mode]}`}
-          {detail.firstLetterHint && detail.direction !== "en_ko" && " · 첫 알파벳 힌트"}
+          {detail.firstLetterHint && detail.direction !== "en_ko" && ` · ${languageText(detail.language).firstLetter} 힌트`}
         </p>
         <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
           {detail.total}문제 중 <span className="text-emerald-700">{detail.correctCount}개</span> 맞혔어요
@@ -115,7 +115,7 @@ export default function TestResult({
 
       <ol className="space-y-3">
         {shown.map((item) => (
-          <ItemRow key={item.position} item={item} paper={paper} />
+          <ItemRow key={item.position} item={item} language={detail.language} paper={paper} />
         ))}
       </ol>
     </div>
@@ -126,17 +126,17 @@ export default function TestResult({
  * 문제 하나: 틀린 문제는 붉은 테두리로 강조하고, 내 답 옆에 단어장 뜻을 분명히 보여 줍니다.
  * 종이 시험(#16)은 답이 종이에 있어 맞음·틀림과 단어장 뜻만 보여 줍니다.
  */
-function ItemRow({ item, paper }: { item: TestItemResult; paper: boolean }) {
+function ItemRow({ item, language, paper }: { item: TestItemResult; language: Language; paper: boolean }) {
   return (
     <li>
       <Panel className={item.correct ? "" : "bg-rose-50/40 ring-2 ring-rose-300"}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-baseline gap-3">
             <span className="shrink-0 text-base font-semibold text-slate-400">{item.position}</span>
-            <span lang="en" className="min-w-0 break-words text-2xl font-bold text-slate-900">
+            <span lang={language} className="min-w-0 break-words text-2xl font-bold text-slate-900">
               {item.text}
             </span>
-            <SpeakButton text={item.text} small className="shrink-0 self-center" />
+            <SpeakButton text={item.text} language={language} small className="shrink-0 self-center" />
           </div>
           <span
             className={`shrink-0 rounded-full px-3 py-1 text-base font-bold ${
@@ -177,8 +177,8 @@ function ItemRow({ item, paper }: { item: TestItemResult; paper: boolean }) {
               ))}
             </ul>
             <div className="grid gap-1 sm:grid-cols-2 sm:gap-4">
-              <Answer label="내 답" text={typeof item.answer === "string" ? item.answer : ""} correct={item.correct} english />
-              <Book label="단어장 영단어" text={item.text} english />
+              <Answer label="내 답" text={typeof item.answer === "string" ? item.answer : ""} correct={item.correct} lang={language} />
+              <Book label={`단어장 ${languageText(language).word}`} text={item.text} lang={language} />
             </div>
           </div>
         )}
@@ -187,13 +187,13 @@ function ItemRow({ item, paper }: { item: TestItemResult; paper: boolean }) {
   );
 }
 
-function Answer({ label, text, correct, english }: { label: string; text: string; correct: boolean; english?: boolean }) {
+function Answer({ label, text, correct, lang = "ko" }: { label: string; text: string; correct: boolean; lang?: string }) {
   const blank = text.trim() === "";
   return (
     <p className="min-w-0 break-words text-lg">
       <span className="mr-2 text-sm font-medium text-slate-500">{label}</span>
       <span
-        lang={english ? "en" : "ko"}
+        lang={lang}
         className={blank ? "text-slate-400" : correct ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}
       >
         {blank ? "(빈칸)" : text}
@@ -202,11 +202,11 @@ function Answer({ label, text, correct, english }: { label: string; text: string
   );
 }
 
-function Book({ label, text, english }: { label: string; text: string; english?: boolean }) {
+function Book({ label, text, lang = "ko" }: { label: string; text: string; lang?: string }) {
   return (
     <p className="min-w-0 break-words rounded-xl bg-slate-50 px-3 py-1.5 text-lg text-slate-900">
       <span className="mr-2 text-sm font-medium text-slate-500">{label}</span>
-      <span lang={english ? "en" : "ko"} className="font-semibold">
+      <span lang={lang} className="font-semibold">
         {text}
       </span>
     </p>

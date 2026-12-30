@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../../api";
 import { BackButton, ChoiceButton, ErrorText, inputClass, Panel, PrimaryButton } from "../../components/ui";
+import { directionLabel } from "../../lib/language";
 import type { MemberSummary } from "../../lib/session";
-import { DIRECTION_LABELS, type TestDetail, type TestSummary } from "../../lib/test";
+import { type TestDetail, type TestSummary } from "../../lib/test";
 import { PosTag } from "../study/StageCards";
 import { testLine } from "../test/AssignedTests";
 import { testDateLabel } from "../test/TestResult";
@@ -304,7 +305,7 @@ function PaperCheck({
           {detail.testNumber}회 종이 시험 <span className="text-slate-500">· {studentName}</span>
         </h1>
         <p className="mt-1 text-base text-slate-500">
-          {testDateLabel(detail.createdAt)} · {detail.dayLabels.join(" · ")} · {DIRECTION_LABELS[detail.direction]}
+          {testDateLabel(detail.createdAt)} · {detail.dayLabels.join(" · ")} · {directionLabel(detail.direction, detail.language)}
         </p>
         <p className="mt-3 rounded-2xl bg-indigo-50 px-4 py-3 text-base text-indigo-900">
           {already
@@ -336,7 +337,7 @@ function PaperCheck({
                 <span className="min-w-0 flex-1">
                   {item.direction === "en_ko" ? (
                     <>
-                      <span lang="en" className="block break-words text-xl font-bold text-slate-900">
+                      <span lang={detail.language} className="block break-words text-xl font-bold text-slate-900">
                         {item.text}
                       </span>
                       <span className="block break-words text-base text-slate-600">{meanings}</span>
@@ -344,7 +345,7 @@ function PaperCheck({
                   ) : (
                     <>
                       <span className="block break-words text-lg font-semibold text-slate-900">{meanings}</span>
-                      <span lang="en" className="block break-words text-base text-slate-600">
+                      <span lang={detail.language} className="block break-words text-base text-slate-600">
                         <span className="mr-1.5 text-sm text-slate-500">정답</span>
                         {item.text}
                       </span>

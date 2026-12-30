@@ -1,16 +1,17 @@
 // 단어장·Day·단어·품사별 뜻 읽기·쓰기. D1 쿼리는 worker/db/ 안에만 둡니다 (CLAUDE.md 4장).
+import type { Language } from "../../src/lib/language";
 import type { Book, Day, Meaning, Word, WordWithMeanings } from "./types";
 
 export async function createBook(
   db: D1Database,
-  input: { familyId: number; title: string; sortOrder?: number },
+  input: { familyId: number; title: string; language?: Language; sortOrder?: number },
 ): Promise<Book> {
   const book = await db
     .prepare(
-      `INSERT INTO book (family_id, title, sort_order) VALUES (?, ?, ?)
-       RETURNING id, family_id, title, sort_order, archived_at, created_at`,
+      `INSERT INTO book (family_id, title, language, sort_order) VALUES (?, ?, ?, ?)
+       RETURNING id, family_id, title, language, sort_order, archived_at, created_at`,
     )
-    .bind(input.familyId, input.title, input.sortOrder ?? 0)
+    .bind(input.familyId, input.title, input.language ?? "en", input.sortOrder ?? 0)
     .first<Book>();
   if (!book) throw new Error("단어장을 만들지 못했습니다.");
   return book;
@@ -25,7 +26,7 @@ export async function listBooks(
   const where = options.includeArchived ? "" : " AND archived_at IS NULL";
   const { results } = await db
     .prepare(
-      `SELECT id, family_id, title, sort_order, archived_at, created_at FROM book
+      `SELECT id, family_id, title, language, sort_order, archived_at, created_at FROM book
        WHERE family_id = ?${where} ORDER BY sort_order, id`,
     )
     .bind(familyId)
@@ -130,7 +131,7 @@ export interface BookRow extends Book {
 }
 
 const BOOK_WITH_COUNTS = `
-  SELECT b.id, b.family_id, b.title, b.sort_order, b.archived_at, b.created_at,
+  SELECT b.id, b.family_id, b.title, b.language, b.sort_order, b.archived_at, b.created_at,
     (SELECT count(*) FROM day d WHERE d.book_id = b.id) AS day_count,
     (SELECT count(*) FROM word w JOIN day d ON d.id = w.day_id WHERE d.book_id = b.id) AS word_count
   FROM book b`;
@@ -162,18 +163,22 @@ export async function nextBookSortOrder(db: D1Database, familyId: number): Promi
   return row?.next ?? 0;
 }
 
-/** 이름 바꾸기, 보관(archivedAt 에 시각) · 다시 꺼내기(null). 고친 줄 수를 돌려줍니다. */
+/** 이름·언어 바꾸기, 보관(archivedAt 에 시각) · 다시 꺼내기(null). 고친 줄 수를 돌려줍니다. */
 export async function updateBook(
   db: D1Database,
   familyId: number,
   bookId: number,
-  change: { title?: string; archivedAt?: string | null },
+  change: { title?: string; language?: Language; archivedAt?: string | null },
 ): Promise<number> {
   const sets: string[] = [];
   const values: (string | null)[] = [];
   if (change.title !== undefined) {
     sets.push("title = ?");
     values.push(change.title);
+  }
+  if (change.language !== undefined) {
+    sets.push("language = ?");
+    values.push(change.language);
   }
   if (change.archivedAt !== undefined) {
     sets.push("archived_at = ?");
@@ -206,21 +211,21 @@ export async function listDayRows(db: D1Database, familyId: number, bookId: numb
   return results;
 }
 
-/** Day 하나 (가족 범위 확인). 단어장 이름도 함께. */
+/** Day 하나 (가족 범위 확인). 단어장 이름·언어도 함께. */
 export async function getDayRow(
   db: D1Database,
   familyId: number,
   dayId: number,
-): Promise<(DayRow & { book_title: string }) | null> {
+): Promise<(DayRow & { book_title: string; book_language: Language }) | null> {
   return db
     .prepare(
-      `SELECT d.id, d.book_id, d.day_number, d.title, d.created_at, b.title AS book_title,
+      `SELECT d.id, d.book_id, d.day_number, d.title, d.created_at, b.title AS book_title, b.language AS book_language,
          (SELECT count(*) FROM word w WHERE w.day_id = d.id) AS word_count
        FROM day d JOIN book b ON b.id = d.book_id
        WHERE b.family_id = ? AND d.id = ?`,
     )
     .bind(familyId, dayId)
-    .first<DayRow & { book_title: string }>();
+    .first<DayRow & { book_title: string; book_language: Language }>();
 }
 
 /** 다음 Day 번호 (지금 가장 큰 번호 + 1, 없으면 1). */
@@ -388,9 +393,10 @@ export async function addWords(
 
 // 시험 범위 읽기 (#12) ------------------------------------------------------
 
-/** Day 하나와 단어장 이름 (여러 Day 를 한꺼번에 읽을 때) */
+/** Day 하나와 단어장 이름·언어 (여러 Day 를 한꺼번에 읽을 때) */
 export interface DayWithBook extends Day {
   book_title: string;
+  book_language: Language;
 }
 
 /**
@@ -408,7 +414,7 @@ export async function listWordsInDays(
   const [days, words, meanings] = await db.batch([
     db
       .prepare(
-        `SELECT d.id, d.book_id, d.day_number, d.title, d.created_at, b.title AS book_title
+        `SELECT d.id, d.book_id, d.day_number, d.title, d.created_at, b.title AS book_title, b.language AS book_language
          FROM day d JOIN book b ON b.id = d.book_id
          WHERE b.family_id = ? AND d.id IN (${marks}) ORDER BY b.sort_order, d.day_number`,
       )

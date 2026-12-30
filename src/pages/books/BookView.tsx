@@ -17,8 +17,10 @@ import {
   dayLabel,
   type DaySummary,
 } from "../../lib/books";
+import { type Language, languageText } from "../../lib/language";
+import LanguagePicker from "./LanguagePicker";
 
-// 단어장 한 권: 이름 바꾸기, 보관, Day 추가·고치기·순서 바꾸기·삭제 (#4)
+// 단어장 한 권: 이름·언어 바꾸기, 보관, Day 추가·고치기·순서 바꾸기·삭제 (#4)
 export default function BookView({
   bookId,
   onBack,
@@ -72,14 +74,15 @@ export default function BookView({
         <BackButton onClick={onBack}>단어장 목록</BackButton>
         <BookTitle
           title={book.title}
+          language={book.language}
           archived={book.archived}
           busy={busy}
-          onRename={(title) => run(() => api.updateBook(book.id, { title }))}
+          onSave={(change) => run(() => api.updateBook(book.id, change))}
           onArchive={(archived) => run(() => api.updateBook(book.id, { archived }))}
           onError={setError}
         />
         <p className="mt-1 text-base text-slate-500">
-          Day {book.dayCount}개 · 단어 {book.wordCount}개
+          {languageText(book.language).name} · Day {book.dayCount}개 · 단어 {book.wordCount}개
         </p>
       </div>
 
@@ -118,48 +121,54 @@ export default function BookView({
 
 function BookTitle({
   title,
+  language,
   archived,
   busy,
-  onRename,
+  onSave,
   onArchive,
   onError,
 }: {
   title: string;
+  language: Language;
   archived: boolean;
   busy: boolean;
-  onRename: (title: string) => Promise<boolean>;
+  onSave: (change: { title: string; language: Language }) => Promise<boolean>;
   onArchive: (archived: boolean) => Promise<boolean>;
   onError: (message: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
+  const [draftLanguage, setDraftLanguage] = useState(language);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     const checked = checkBookTitle(draft);
     if (!checked.ok) return onError(checked.message);
-    if (await onRename(checked.value)) setEditing(false);
+    if (await onSave({ title: checked.value, language: draftLanguage })) setEditing(false);
   }
 
   if (editing) {
     return (
-      <form onSubmit={save} className="flex flex-col gap-3 sm:flex-row">
-        <label className="sr-only" htmlFor="book-title">
-          단어장 이름
-        </label>
-        <input
-          id="book-title"
-          className={inputClass}
-          maxLength={BOOK_TITLE_MAX_LENGTH}
-          value={draft}
-          autoFocus
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <div className="flex shrink-0 gap-2">
-          <PrimaryButton type="submit" disabled={busy}>
-            저장
-          </PrimaryButton>
-          <OutlineButton onClick={() => setEditing(false)}>취소</OutlineButton>
+      <form onSubmit={save} className="space-y-3">
+        <LanguagePicker value={draftLanguage} onChange={setDraftLanguage} />
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="sr-only" htmlFor="book-title">
+            단어장 이름
+          </label>
+          <input
+            id="book-title"
+            className={inputClass}
+            maxLength={BOOK_TITLE_MAX_LENGTH}
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="flex shrink-0 gap-2">
+            <PrimaryButton type="submit" disabled={busy}>
+              저장
+            </PrimaryButton>
+            <OutlineButton onClick={() => setEditing(false)}>취소</OutlineButton>
+          </div>
         </div>
       </form>
     );
@@ -173,10 +182,11 @@ function BookTitle({
         <OutlineButton
           onClick={() => {
             setDraft(title);
+            setDraftLanguage(language);
             setEditing(true);
           }}
         >
-          이름 바꾸기
+          이름·언어 바꾸기
         </OutlineButton>
         <OutlineButton disabled={busy} onClick={() => onArchive(!archived)}>
           {archived ? "다시 꺼내기" : "보관하기"}

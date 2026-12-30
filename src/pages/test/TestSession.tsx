@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorText, OutlineButton, Panel, PrimaryButton, SubtleButton } from "../../components/ui";
 import { useKeyboardInset } from "../../components/useKeyboardInset";
+import { languageText } from "../../lib/language";
 import { useAutoSpeak } from "../../components/useSpeech";
 import { firstLetter, isBlank, type ItemAnswer, type TestQuestion } from "../../lib/test";
 import { Prompt } from "../study/StageCards";
@@ -196,6 +197,7 @@ function QuestionCard({
     inputs.current[0]?.focus({ preventScroll: true });
   }, []);
 
+  const { word: wordName } = languageText(question.language);
   const byPos = typeof answer === "object" ? answer : {};
   const word = typeof answer === "string" ? answer : "";
 
@@ -243,10 +245,10 @@ function QuestionCard({
         ) : (
           <div>
             <label htmlFor="test-answer-word" className="mb-2 flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-700">
-              영단어
+              {wordName}
               {hint && (
                 <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-base text-amber-900">
-                  첫 글자 <b lang="en" className="text-xl">{firstLetter(question.text)}</b>
+                  첫 글자 <b lang={question.language} className="text-xl">{firstLetter(question.text)}</b>
                 </span>
               )}
             </label>
@@ -257,8 +259,8 @@ function QuestionCard({
               }}
               value={word}
               onChange={(e) => onAnswer(e.target.value)}
-              placeholder={hint ? `${firstLetter(question.text)}로 시작해요` : "영단어를 적어 보세요"}
-              lang="en"
+              placeholder={hint ? `${firstLetter(question.text)}로 시작해요` : `${wordName}를 적어 보세요`}
+              lang={question.language}
               enterKeyHint="done"
               className={answerClass}
               {...inputProps}

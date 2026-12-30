@@ -6,14 +6,11 @@ import { useTodayKst } from "../../components/useTodayKst";
 import { type LessonView, rangeLabel, relativeDateLabel, type ScheduleView } from "../../lib/schedule";
 import type { MemberSummary } from "../../lib/session";
 import { DEFAULT_PASS_SCORE, type MadeTest, QUESTION_COUNTS, type QuestionCount } from "../../lib/smart";
-import { DIRECTION_LABELS, type TestDirection, type TestSummary } from "../../lib/test";
+import { directionHint, directionLabel, hintLabel } from "../../lib/language";
+import { type TestDirection, type TestSummary } from "../../lib/test";
 import { testLine } from "../test/AssignedTests";
 
-const directions: { value: TestDirection; hint: string }[] = [
-  { value: "en_ko", hint: "영단어 보고 뜻 쓰기" },
-  { value: "ko_en", hint: "뜻 보고 영단어 쓰기" },
-  { value: "mixed", hint: "반반 섞어서" },
-];
+const directions: TestDirection[] = ["en_ko", "ko_en", "mixed"];
 
 type Amount = { mode: "smart"; count: QuestionCount } | { mode: "full" };
 
@@ -176,6 +173,7 @@ function MakeTestForm({
     };
   }, [bookId]);
 
+  const language = books.find((b) => b.id === bookId)?.language;
   const days = detail?.days ?? [];
   const pickedDays = days.filter((d) => picked.includes(d.id));
   const wordCount = pickedDays.reduce((sum, d) => sum + d.wordCount, 0);
@@ -353,9 +351,9 @@ function MakeTestForm({
         <h2 className="mb-3 text-lg font-semibold text-slate-800">형식</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {directions.map((d) => (
-            <ChoiceButton key={d.value} selected={direction === d.value} onClick={() => setDirection(d.value)}>
-              <span className="block break-words">{DIRECTION_LABELS[d.value]}</span>
-              <span className="block text-sm font-normal opacity-80">{d.hint}</span>
+            <ChoiceButton key={d} selected={direction === d} onClick={() => setDirection(d)}>
+              <span className="block break-words">{directionLabel(d, language)}</span>
+              <span className="block text-sm font-normal opacity-80">{directionHint(d, language)}</span>
             </ChoiceButton>
           ))}
         </div>
@@ -367,7 +365,7 @@ function MakeTestForm({
               onChange={(e) => setHint(e.target.checked)}
               className="size-6 shrink-0 accent-indigo-600"
             />
-            한→영 문제에 첫 알파벳 보여 주기
+            {hintLabel(language)}
           </label>
         )}
       </Panel>

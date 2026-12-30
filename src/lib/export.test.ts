@@ -4,6 +4,7 @@ import { exportFileName, type ExportTestRow, rangeText, studySheet, testSheet, w
 // 직접 만든 짧은 예시만 씁니다 (CLAUDE.md 6장).
 const meaning = (wordId: number, word: string, pos: string | null, text: string | null, extra = {}) => ({
   bookTitle: "예시 단어장",
+  language: "en" as const,
   archived: false,
   dayNumber: 1,
   wordId,
@@ -23,12 +24,17 @@ describe("단어장 시트", () => {
       meaning(3, "blank", null, null, { archived: true, bookTitle: "지난 단어장", dayNumber: 2 }),
     ]);
     expect(sheet.rows).toEqual([
-      ["단어장", "Day", "단어", "품사", "뜻"],
-      ["예시 단어장", 1, "present", "명사", "선물, 현재"],
-      ["예시 단어장", 1, "present", "형용사", "출석한"],
-      ["예시 단어장", 1, "give", "동사", "(~을) 주다"],
-      ["지난 단어장 (보관)", 2, "blank", null, null],
+      ["단어장", "언어", "Day", "단어", "품사", "뜻"],
+      ["예시 단어장", "영어", 1, "present", "명사", "선물, 현재"],
+      ["예시 단어장", "영어", 1, "present", "형용사", "출석한"],
+      ["예시 단어장", "영어", 1, "give", "동사", "(~을) 주다"],
+      ["지난 단어장 (보관)", "영어", 2, "blank", null, null],
     ]);
+  });
+
+  it("일본어 단어장은 언어 칸에 일본어로 적는다", () => {
+    const sheet = wordSheet([meaning(1, "みず", "명사", "물", { language: "ja" })]);
+    expect(sheet.rows[1]).toEqual(["예시 단어장", "일본어", 1, "みず", "명사", "물"]);
   });
 
   it("다른 Day 의 같은 단어는 따로 적는다", () => {
@@ -50,8 +56,8 @@ const test = (over: Partial<ExportTestRow> = {}): ExportTestRow => ({
   total: 30,
   correct: 24,
   days: [
-    { bookId: 1, bookTitle: "예시 단어장", dayNumber: 4 },
-    { bookId: 1, bookTitle: "예시 단어장", dayNumber: 5 },
+    { bookId: 1, bookTitle: "예시 단어장", language: "en", dayNumber: 4 },
+    { bookId: 1, bookTitle: "예시 단어장", language: "en", dayNumber: 5 },
   ],
   wrongWords: ["give", "present"],
   ...over,
@@ -89,8 +95,8 @@ describe("시험 기록 시트", () => {
   it("범위에 단어장이 둘 이상이면 단어장 이름을 붙인다", () => {
     expect(
       rangeText([
-        { bookId: 1, bookTitle: "가", dayNumber: 1 },
-        { bookId: 2, bookTitle: "나", dayNumber: 3 },
+        { bookId: 1, bookTitle: "가", language: "en", dayNumber: 1 },
+        { bookId: 2, bookTitle: "나", language: "en", dayNumber: 3 },
       ]),
     ).toBe("가 Day 1, 나 Day 3");
     expect(rangeText([])).toBe("");
@@ -106,7 +112,7 @@ describe("공부 기록 시트", () => {
         stage: "choice",
         direction: "ko_en",
         wordCount: 12,
-        days: [{ bookId: 1, bookTitle: "예시 단어장", dayNumber: 2 }],
+        days: [{ bookId: 1, bookTitle: "예시 단어장", language: "en", dayNumber: 2 }],
       },
     ]);
     expect(sheet.rows).toEqual([
@@ -114,6 +120,15 @@ describe("공부 기록 시트", () => {
       ["첫째", "2026-12-05", "객관식", "한→영", "Day 2", 12],
     ]);
   });
+});
+
+it("일본어 단어장의 방향은 일→한·한→일로 적는다", () => {
+  const days = [{ bookId: 2, bookTitle: "일본어 예시", language: "ja" as const, dayNumber: 1 }];
+  expect(testSheet([test({ days })]).rows[1]![5]).toBe("일→한");
+  const study = studySheet([
+    { studentName: "첫째", completedAt: "2026-12-04T15:10:00Z", stage: "write", direction: "ko_en", wordCount: 3, days },
+  ]);
+  expect(study.rows[1]![3]).toBe("한→일");
 });
 
 it("파일 이름은 한국 날짜", () => {
